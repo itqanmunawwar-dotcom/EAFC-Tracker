@@ -17,6 +17,9 @@ Rules (see the plan):
 * "Oops" restarts (0-0 with almost nothing played) are discarded.
 * If the same teams reappear >= 90' shortly after full time (extra time in a
   cup game), the match is reopened and later re-ended with the same id.
+* The MATCH RESULTS screen (results.py) is the surest full time: it ends the
+  match at once (or confirms one that already ended), and its score, read the
+  same on 2 frames, is the final one.
 * Penalty shootout: after a level match the shootout board (pens.py) is fed in
   instead of a reading. It keeps the match open (reopening it if full time was
   already called) and its last confirmed score is the shootout result; the
@@ -33,6 +36,7 @@ from .scoreboard import Reading
 
 if TYPE_CHECKING:
     from .pens import Pens
+    from .results import Final
 
 
 @dataclass
@@ -50,6 +54,8 @@ class Settings:
     pens_window_s: float = 600.0       # shootout board this soon after a level full time = its pens
     pens_gone_s: float = 30.0          # shootout board hidden this long = shootout over
     pens_confirm_frames: int = 2
+    final_window_s: float = 180.0      # MATCH RESULTS this soon after an end still corrects it
+    final_confirm_frames: int = 2
 
 
 @dataclass
@@ -69,6 +75,7 @@ class Match:
     home_pens: int | None = None       # shootout score, once read from the screen
     away_pens: int | None = None
     restart_of: str | None = None      # id of the match this one restarted (same players)
+    final_seen: bool = False           # the MATCH RESULTS screen confirmed it
     joined_late: bool = False          # tracker only saw it from mid-match
     # Filled in by session.Session from the Match Preview screen or the popup:
     home_player: str | None = None
@@ -139,7 +146,7 @@ class MatchTracker:
         self.current = None
         amended, self._reopened = self._reopened, False
         m.ended_at = ts
-        m.ended_early = m.max_minute < self.s.full_time_minute
+        m.ended_early = m.max_minute < self.s.full_time_minute and not m.final_seen
         m.went_to_pens = m.home_pens is not None or (m.max_minute >= 119.5 and m.home_goals == m.away_goals)
         self.last = m
         if (m.home_goals == 0 and m.away_goals == 0
@@ -186,10 +193,46 @@ class MatchTracker:
         m.last_seen = ts
         return []
 
+    def _final_match(self, ts: float) -> Match | None:
+        """The match a MATCH RESULTS screen would belong to."""
+        if self.current is not None:
+            return self.current
+        prev = self.last
+        if (prev is not None and not self._last_discarded and not prev.final_seen
+                and prev.ended_at is not None and ts - prev.ended_at <= self.s.final_window_s):
+            return prev
+        return None
+
+    def wants_final(self, ts: float) -> bool:
+        """Should the engine look for the MATCH RESULTS screen this tick?"""
+        return self._final_match(ts) is not None
+
+    def _feed_final(self, ts: float, f: Final) -> list:
+        m = self._final_match(ts)
+        if m is None:
+            self._pending, self._pending_count = None, 0
+            return []
+        if not self._confirm(("final", f.score), self.s.final_confirm_frames):
+            return []
+        m.final_seen = True
+        changed = f.score is not None and f.score != (m.home_goals, m.away_goals)
+        if f.score is not None:
+            m.home_goals, m.away_goals = f.score
+        if m is self.current:
+            return self._end(ts)
+        if changed or m.ended_early:               # ended already: correct it
+            m.ended_early = False
+            return [MatchEnded(m, amended=True)]
+        return []
+
     # -- public API ------------------------------------------------------
-    def feed(self, ts: float, r: Reading | None, pens: Pens | None = None) -> list:
-        """Process one poll. `ts` is seconds (monotonic or video time). `pens` is the
-        shootout board, read only when there is no scoreboard reading."""
+    def feed(self, ts: float, r: Reading | None, pens: Pens | None = None,
+             final: Final | None = None) -> list:
+        """Process one poll. `ts` is seconds (monotonic or video time). `pens` (the
+        shootout board) and `final` (the MATCH RESULTS screen) are read only when
+        there is no scoreboard reading."""
+        if r is None and final is not None:
+            return self._feed_final(ts, final)
         if r is None and pens is not None:
             return self._feed_pens(ts, pens)
         cur = self.current

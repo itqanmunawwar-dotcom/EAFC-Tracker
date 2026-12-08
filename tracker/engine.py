@@ -18,7 +18,7 @@ from typing import Callable, Protocol
 
 from PIL import Image
 
-from . import banner, live, menus, pens
+from . import banner, live, menus, pens, results
 from .layouts import CORNER, ScoreboardReader
 from .match_state import Match, MatchDiscarded, MatchEnded, MatchStarted, MatchTracker, Settings
 from .session import Session
@@ -89,6 +89,7 @@ class Engine:
         self._banner_prev: banner.Banner | None = None   # needs 2 identical reads
         self._banner_done: set[str] = set()              # match ids already named by a banner
         self._pens_prev: pens.Pens | None = None         # for logging shootout changes only
+        self._final_prev: results.Final | None = None    # for logging the results screen once
 
     # -- helpers ---------------------------------------------------------
     @property
@@ -229,10 +230,16 @@ class Engine:
             if p is not None and p != self._pens_prev:
                 log.info("shootout: %s %d-%d %s", p.home, p.home_pens, p.away_pens, p.away)
             self._pens_prev = p or self._pens_prev
-        self._handle(now, self.tracker.feed(now, r, p))
-        if r is None and p is None and self.tracker.current is not None:
+        f = None
+        if r is None and p is None and self.tracker.wants_final(now):   # MATCH RESULTS screen?
+            f = results.read(self.screen.grab, self.screen.size)
+            if f is not None and f != self._final_prev:
+                log.info("match results screen: %s", "%d-%d" % f.score if f.score else "score unreadable")
+            self._final_prev = f
+        self._handle(now, self.tracker.feed(now, r, p, f))
+        if r is None and p is None and f is None and self.tracker.current is not None:
             self._check_banner(self.tracker.current)   # scoreboard hidden: goal banner?
-        if r is None and p is None:
+        if r is None and p is None and f is None:
             self._debug_snapshot(now, "in-match-unread" if self.tracker.current else "unknown")
         self._publish(now)
         return 1.0

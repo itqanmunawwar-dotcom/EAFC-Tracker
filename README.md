@@ -30,7 +30,11 @@ used to work out the teams.
    count.
 4. **During the match**: the scoreboard is read once a second, and a score only changes
    after 2 identical reads.
-5. **End**: full time (90'+ and the scoreboard gone for 45 s, so a goal replay in added time doesn't end it early), extra time and penalties
+5. **End**: the **MATCH RESULTS** screen ends the match at once, and its big score (read
+   the same twice) is the final one, so a goal the scoreboard missed is still counted.
+   Without that screen, full time is 90'+ and the scoreboard gone for 45 s (so a goal replay in
+   added time doesn't end it early); if MATCH RESULTS shows up within 3 minutes after, it
+   still corrects the score. Extra time and penalties
    are handled. **Penalties**: after a level game the purple shootout board (`LIV 11 ●●● /
    ARS 10 ●●●`) is read; the full-time screen only says "(PENS)", so the last score on
    that board is the result, saved once the board has been gone for 30 s. If full time
