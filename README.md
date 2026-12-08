@@ -30,7 +30,7 @@ used to work out the teams.
    count.
 4. **During the match**: the scoreboard is read once a second, and a score only changes
    after 2 identical reads.
-5. **End**: full time (90'+ and the scoreboard gone for 20 s), extra time and penalties
+5. **End**: full time (90'+ and the scoreboard gone for 45 s, so a goal replay in added time doesn't end it early), extra time and penalties
    are handled. **Penalties**: after a level game the purple shootout board (`LIV 11 ●●● /
    ARS 10 ●●●`) is read; the full-time screen only says "(PENS)", so the last score on
    that board is the result, saved once the board has been gone for 30 s. If full time
@@ -42,7 +42,7 @@ used to work out the teams.
 ## Scoreboard layouts
 FC 26 draws a different scoreboard per competition, so `tracker/layouts.py` has one
 template per layout: Premier League, Champions League, La Liga (badges only, so teams
-come from the menus), and the generic Kick Off board. Each field is cleaned up and pasted
+come from the menus; plus its added-time version with `+3` under the clock), and the generic Kick Off board. Each field is cleaned up and pasted
 into one line like `TOT 2 0 BVB 27:31`, which is read with Windows' built-in OCR.
 Another competition needs a new `LAYOUTS` entry: `python -m tools.calibrate shot.png`.
 

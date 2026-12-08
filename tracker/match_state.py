@@ -41,7 +41,8 @@ class Settings:
     score_confirm_frames: int = 2
     restart_confirm_frames: int = 2
     full_time_minute: float = 89.5     # last OCR'd tick before the whistle may be 89:5x
-    full_time_gone_s: float = 20.0     # board hidden this long after ~90' = full time
+    full_time_gone_s: float = 45.0     # board hidden this long after ~90' = full time (goal replays
+                                       # and celebrations in added time can hide it ~30 s)
     early_gone_s: float = 600.0        # board hidden this long before 90' = quit to menu
     min_minute_to_count: float = 10.0  # 0-0 with fewer in-game minutes played = "oops", dropped
     restart_window_s: float = 180.0    # new kickoff this soon after an early end, same teams = restart

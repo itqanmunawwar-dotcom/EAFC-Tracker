@@ -45,8 +45,12 @@ LAYOUTS: dict[str, dict[str, Box]] = {
     # La Liga shows club badges, not team codes: teams come from the player popup.
     "la_liga": {"hs": (218, 54, 268, 100), "as": (218, 104, 268, 150),
                 "clock": (84, 104, 164, 150)},
+    # ...and in added time the clock shrinks into the top band, "+3" in a black strip below.
+    "la_liga_added_time": {"hs": (218, 54, 268, 100), "as": (218, 104, 268, 150),
+                           "clock": (84, 104, 164, 128)},
 }
 ORDER = ("home", "hs", "as", "away", "clock")
+THIN_STEPS = (40, 30, 55)   # clock retries when blurry digits don't read (see _candidates)
 NO_TEAM = "?"
 # Every layout's boxes fit inside this top-left part of the screen (fractions of
 # width/height), so the live app only grabs this corner each second.
@@ -144,10 +148,12 @@ def _n_chars(blobs: list) -> int:
     return sum(1 for c in blobs if c[2] - c[0] + 1 >= 0.6 * tall_h)
 
 
-def _candidates(a: np.ndarray):
-    """Ways to binarise a field: (plain ones), then (thin-line-erased fallbacks)."""
+def _candidates(a: np.ndarray, thin: int = 0):
+    """Ways to binarise a field: (plain ones), then (thin-line-erased fallbacks).
+    `thin` moves the threshold this far towards the text colour: blurry video fills
+    in the holes of bold digits ("0" -> blob) at the usual threshold."""
     t = _otsu(a)
-    light, dark = a > t, a <= t
+    light, dark = a > t + thin, a <= t - thin
     hi = a >= max(t, 200)                 # only near-white text (white digits on light grey)
     return [light, dark, hi], [_open(light), _open(hi), _open(dark)]
 
@@ -223,15 +229,16 @@ def _respace(blobs: list, shape: tuple[int, int]) -> np.ndarray:
     return out
 
 
-def clean_field(img: Image.Image, kind: str = "team") -> Image.Image | None:
+def clean_field(img: Image.Image, kind: str = "team", thin: int = 0) -> Image.Image | None:
     """Crop of one field -> black text on white, trimmed, TEXT_H tall. None if empty."""
     g = img.convert("L")
-    if g.height < 48:                     # binarise small text only after a smooth upscale
-        k = 48 / g.height
-        g = g.resize((round(g.width * k), 48), Image.Resampling.LANCZOS)
+    target = 96 if thin else 48
+    if g.height < target:                 # binarise small text only after a smooth upscale
+        k = target / g.height
+        g = g.resize((round(g.width * k), target), Image.Resampling.LANCZOS)
     a = np.asarray(g, dtype=np.uint8)
     lo, hi = EXPECTED[kind]
-    plain, opened = _candidates(a)
+    plain, opened = _candidates(a, thin)
     blobs, best = _pick(plain, lo, hi)
     if best[0] == 0:                      # nothing plausible: try erasing thin lines (PL lion)
         blobs2, best2 = _pick(opened, lo, hi)
@@ -249,7 +256,8 @@ def clean_field(img: Image.Image, kind: str = "team") -> Image.Image | None:
 
 def compose(frame: Image.Image, layout: dict[str, Box],
             cache: dict | None = None,
-            screen_size: tuple[int, int] | None = None) -> Image.Image | None:
+            screen_size: tuple[int, int] | None = None,
+            thin_clock: int = 0) -> Image.Image | None:
     """Build the clean one-line scoreboard. `cache` (any dict, kept between calls)
     skips re-cleaning fields whose pixels haven't changed: team codes and scores
     stay the same for minutes, so usually only the clock is processed.
@@ -263,17 +271,18 @@ def compose(frame: Image.Image, layout: dict[str, Box],
             continue
         kind = "team" if name in ("home", "away") else "score" if name in ("hs", "as") else "clock"
         crop = frame.crop(_scale(layout[name], size))
+        thin = thin_clock if kind == "clock" else 0
         if cache is not None:
-            key = (id(layout), name)
+            key = (id(layout), name, thin)
             g = np.asarray(crop.convert("L"), dtype=np.int16)
             hit = cache.get(key)
             if hit is not None and hit[0].shape == g.shape and np.abs(hit[0] - g).mean() < 4:
                 f = hit[1]
             else:
-                f = clean_field(crop, kind)
+                f = clean_field(crop, kind, thin)
                 cache[key] = (g, f)
         else:
-            f = clean_field(crop, kind)
+            f = clean_field(crop, kind, thin)
         if f is None:
             return None                       # a field is blank: no scoreboard here
         parts.append(f)
@@ -287,8 +296,15 @@ def compose(frame: Image.Image, layout: dict[str, Box],
 
 
 _NUM = r"([0-9OoDQIlL|SZsBG]{1,2})"
-_CLOCK = r"([0-9OoIlS|]{1,3})\s*[:.;,]\s*([0-9OoIlS|]{2})"
+_CLOCK = r"([0-9OoDQIlL|SsZG]{1,3})\s*\W?[:.;,]\s*([0-9OoDQIlL|SsZG]{2})"   # "93:os" = 93:05
 _TEAM = r"([A-Za-z0-9]{2,4})"
+
+
+def _head_ok(text: str, has_teams: bool) -> bool:
+    """Do the line's teams and score parse (whatever the clock reads as)?"""
+    text = " ".join(text.split())
+    head = rf"^{_TEAM}\s+{_NUM}\s+{_NUM}\s+{_TEAM}\s" if has_teams else rf"^{_NUM}\s+{_NUM}\s"
+    return re.match(head, text + " ") is not None
 
 
 def parse_line(text: str, has_teams: bool) -> Reading | None:
@@ -350,7 +366,18 @@ class ScoreboardReader:
             line = compose(frame, layout, self._cache, screen_size)
             if line is None:
                 continue
-            r = parse_line(ocr.read_text(line, scale=1), has_teams="home" in layout)
+            has_teams = "home" in layout
+            text = ocr.read_text(line, scale=1)
+            r = parse_line(text, has_teams)
+            if (r is None or r.minute is None) and _head_ok(text, has_teams):
+                # Teams and score read but not the clock: blurry digits (video), try
+                # a thinner cut of the clock only. Costs one extra OCR on such frames.
+                for d in THIN_STEPS:
+                    thin = compose(frame, layout, self._cache, screen_size, thin_clock=d)
+                    r2 = parse_line(ocr.read_text(thin, scale=1), has_teams) if thin else None
+                    if r2 and r2.minute is not None:
+                        r = r2
+                        break
             if r:
                 self.last = name
                 return r, name
