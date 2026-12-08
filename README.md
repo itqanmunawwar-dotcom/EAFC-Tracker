@@ -1,0 +1,226 @@
+# FIFA Session Tracker
+
+Tracks our daily EA FC 26 1v1 matches automatically by reading the in-game scoreboard
+from the screen (never the game's memory, so it's safe with EA's anti-cheat), and shows
+the standings on a web page anyone can open.
+
+```
+Gaming PC: tracker (tray app)  ──upload──▶  Supabase (database)  ◀──read──  docs/ standings page (GitHub Pages)
+   saves to data/matches.db first, so nothing is lost offline
+```
+
+## How a match is recorded
+**Match Preview is the source of truth** for who plays which team. The scoreboard is
+only used for kickoff, the score, the clock and the end: its codes (MUN, TOT) are never
+used to work out the teams.
+
+1. **Select Teams**: never shows a popup and never names anything, because people are
+   still choosing. If it settles on different teams from the last Match Preview, that
+   preview is forgotten.
+2. **Match Preview**: **every** time it comes up it asks "Who's Man Utd? / Who's
+   Instituto?". The dropdowns are pre-filled with whoever had that team last time, and
+   the popup saves itself after 45 s. It never steals focus from the game, and the
+   tracker's own screenshots can't see it.
+3. **Kickoff**: never asks. The match takes the latest Match Preview's teams (in its
+   order: home, away) and players. If the popup is still open, its answer is applied
+   when it arrives. A rematch without a new preview keeps the same teams and players.
+   **Fallback, the goal banner**: only when no preview registered the match (or its
+   popup was left unanswered). The first goal banner gives the teams and asks who has
+   each. A match with no preview and no goals has no players: it's listed but doesn't
+   count.
+4. **During the match**: the scoreboard is read once a second, and a score only changes
+   after 2 identical reads.
+5. **End**: full time (90'+ and the scoreboard gone for 20 s), extra time and penalties
+   are handled. **Penalties**: after a level game the purple shootout board (`LIV 11 ●●● /
+   ARS 10 ●●●`) is read; the full-time screen only says "(PENS)", so the last score on
+   that board is the result, saved once the board has been gone for 30 s. If full time
+   was already saved (the penalty kick selection screen takes a while), the same match is
+   updated with the pens score. **Rage quits and restarts count**, saved with the score at that moment.
+   An "oops" 0-0 restart under 10' is dropped. Every match is between two friends: there
+   is no CPU / AI handling.
+
+## Scoreboard layouts
+FC 26 draws a different scoreboard per competition, so `tracker/layouts.py` has one
+template per layout: Premier League, Champions League, La Liga (badges only, so teams
+come from the menus), and the generic Kick Off board. Each field is cleaned up and pasted
+into one line like `TOT 2 0 BVB 27:31`, which is read with Windows' built-in OCR.
+Another competition needs a new `LAYOUTS` entry: `python -m tools.calibrate shot.png`.
+
+## Setup on the gaming PC
+Needs Windows 10/11, [Python 3.10+](https://www.python.org/downloads/) (tick *Add
+python.exe to PATH*) and [Git](https://git-scm.com/download/win).
+```powershell
+git clone https://github.com/<you>/<repo>.git fifa-tracker
+cd fifa-tracker
+.\setup.bat
+```
+`setup.bat` makes `.venv`, installs the packages, creates `config.yaml` from
+`config.example.yaml` and opens it in Notepad (fill in the players and the Supabase url
++ **secret** key), then checks that PC: Windows OCR works, the screen can be captured, and
+Supabase answers with the secret key (`python -m tools.check_setup` runs the same check).
+Add `-Startup` to also start the tracker with Windows: `.\setup.bat -Startup`.
+
+Then **double-click `start.bat`**. A green tray icon means it can see the game. Tray
+menu: *Today's matches*, *Undo last match*, *Open data folder*, *Quit*. The log is
+`data\tracker.log`.
+
+In FC 26: **Settings → Display → Borderless windowed** (needed for screen capture).
+
+**Updating** after changes are pushed: quit the tracker from the tray, then
+```powershell
+git pull
+.\setup.bat -SkipTests
+```
+and start it again. `config.yaml` and `data\` (the matches database) are never touched
+by git, so nothing on the PC is lost.
+
+## Online standings (one-time setup)
+### 1. Supabase (the database)
+1. Create a free project at supabase.com.
+2. **SQL Editor → New query**: paste `supabase/schema.sql`, **change the group PIN** in the
+   `admin_pin` line (it's `1234`) and click **Run**. Run it again after any update to
+   this repo's `schema.sql`; it's safe to re-run.
+3. **Project Settings → API Keys**: you need the project **URL** and two keys:
+   - the **secret** key (`sb_secret_…`, or the legacy `service_role` key) goes in
+     `config.yaml` on the gaming PC under `supabase:`. It can write, so it must never be
+     committed (`config.yaml` is in `.gitignore`).
+   - the **publishable** key (`sb_publishable_…`, or the legacy `anon` key) goes in
+     `docs/config.js`. It can only read, so it's fine to be public.
+   The same SQL also creates the one-row `live` table for the Live tab. If you set
+   Supabase up before the Live tab existed, run `schema.sql` again (it's safe).
+4. **Clear your test matches first** (see *Starting fresh* below), otherwise they get
+   uploaded too. Then restart the tracker. The log says `upload on: …`, then `uploaded N matches` after
+   each match. Earlier matches still on the PC are uploaded too.
+
+### 2. Put the code on GitHub (from the PC where you edit it)
+Create an **empty** repo on github.com (no README or .gitignore), then in this folder:
+```powershell
+git init -b main
+git add .
+git status            # config.yaml, data\ and .venv\ must NOT be listed
+git commit -m "FIFA tracker"
+git remote add origin https://github.com/<you>/<repo>.git
+git push -u origin main
+```
+GitHub Pages is free for **public** repos (private needs a paid plan). That's fine: the
+secret key only lives in `config.yaml`, which `.gitignore` keeps out, and the page only
+has the read-only publishable key. Anyone can see the code, sample screenshots and the
+player names in `config.example.yaml`.
+
+### 3. The page (GitHub Pages)
+1. Put the Supabase URL and publishable key in `docs/config.js`, then commit and push.
+2. GitHub repo → **Settings → Pages → Build and deployment**: Source *Deploy from a
+   branch*, branch `main`, folder **`/docs`**. Save.
+3. After a minute it's live at `https://<user>.github.io/<repo>/`. It refreshes every
+   minute and has five tabs:
+   - **📺 Live**: the match being played right now: players, teams, score and minute,
+     updated every few seconds, with their head-to-head. A red dot on the tab means a
+     match is on, and the page opens on Live by itself if you visit during a match. It
+     says *Paused* while the scoreboard is hidden (half time, pause menu, replays),
+     *Full time* when it ends, and *Signal lost* if the tracker goes quiet for 90 s.
+   - **📊 Standings**: the table with form, head-to-head, and results.
+   - **🏆 Awards**: the banter awards, in Malay, each with its number big on the card.
+   - **👥 Players**: every player with their record and the teams they used (W-D-L with
+     each, all time). *Manage* (with the PIN) adds, renames and removes players.
+   - **🗑️ Delete data**: delete matches (asks for the PIN).
+
+   On the first two tabs, the **Period** filter picks what they cover: last session, a
+   session day, this week, last week, last 7 days, a month, last 30 days, custom dates, or
+   all time. The tab and period are kept in the link, so you can share it.
+
+Standings: 3 points for a win, 1 for a draw, ranked by points, then goal difference,
+then goals scored. **A level game settled on penalties counts as a win for the shootout
+winner** (3 points, W in form) and a loss for the other; goals stay as played (2-2), shown
+as *2 – 2 · pens 4–3*. Matches where nobody picked a player are listed but don't count.
+*Undo last match* in the tray hides the match on the page too.
+
+**Awards** (follow the Period filter, in local Malay slang): Tengah Panas Weh
+(current win streak), Sejuk Beku (current losing streak), Raja Kampung (longest win
+streak), Lumur Taik (longest losing run), Pakai Tangkal Bomoh (longest unbeaten run),
+Koyak Cabut Lari (rage quits), Bapak Ayam & Anak Ikan (who owns whom), Kena Belasah
+Teruk (biggest beating), Kenduri Arwah (most goals in one match), Mesin Cetak Gol (most
+goals per game), Gol Lubang Jamban (most conceded per game), Tembok Batu (clean sheets),
+Raja Seri (draws), Setia Sampai Mampus (same team most often), and Kaki Pilih Team (best
+win rate with a team). The screen doesn't show who quit, so **a rage quit is blamed on whoever was
+losing** when the match was abandoned. If it was level, nobody is.
+
+## Players and deleting matches
+On the page, **Players → 🔒 Manage** asks once for the group PIN (it can be remembered
+on that phone). Then you can:
+- **add** a player. The tracker picks it up within 5 minutes and adds it to the dropdowns
+  after the names in `config.yaml`, and keeps a copy in `data/players.json` for offline use.
+- **rename** a player: tap Rename, type the new name, Save. Every match they played is
+  renamed too, so their record carries over. Renaming onto a name that already exists
+  **merges** the two (it asks first), which fixes typos like "itqan" vs "Itqan". The
+  tracker replays renames on the gaming PC within 5 minutes: its saved matches, the
+  dropdowns, and even names listed in `config.yaml` follow.
+- **remove** a player (tap Remove twice). Their past matches stay in the standings.
+  Names that played but aren't in the list are shown with a *not in list* tag and an
+  *Add to list* button.
+- **delete matches**: everything, everything before a date, or between two dates. It
+  shows how many matches will go before you confirm (tap twice), and this **can't be
+  undone**.
+
+### Starting fresh after testing
+Deleting on the page removes matches online. The gaming PC keeps its own copy (used for
+pre-filled names and the tray's *Today's matches*), so clear that too, with the tracker
+closed:
+```powershell
+.\.venv\Scripts\python -m tools.clear_matches --all
+```
+Use `--before 2026-12-10` or `--from 2026-12-01 --to 2026-12-08` for part of it. It lists
+the matches, asks you to type `yes`, and backs up the old database to
+`data/matches-backup-<time>.db` first. Run it **before** connecting Supabase and the test
+games never go online at all.
+
+### The API
+| What | Request (body is JSON) |
+|---|---|
+| List players | `GET  {url}/rest/v1/players?select=name,added_at&order=name` |
+| Check the PIN | `POST {url}/rest/v1/rpc/check_pin` `{"pin": "…"}` → `true`/`false` |
+| Add a player | `POST {url}/rest/v1/rpc/add_player` `{"player_name": "Arif", "pin": "…"}` |
+| Rename a player | `POST {url}/rest/v1/rpc/rename_player` `{"from_name": "Arif", "to_name": "Arip", "pin": "…"}` → matches renamed |
+| Rename history | `GET  {url}/rest/v1/player_renames?select=old_name,new_name&order=id` |
+| Remove a player | `POST {url}/rest/v1/rpc/remove_player` `{"player_name": "Arif", "pin": "…"}` |
+| Delete matches | `POST {url}/rest/v1/rpc/delete_matches` `{"pin": "…", "from_date": "2026-12-01", "to_date": "2026-12-08"}` (either date may be `null`; both `null` = everything) → number deleted |
+
+Send the publishable key in an `apikey` header. A wrong PIN is refused (after a 1 s delay).
+```powershell
+$h = @{ apikey = "<publishable key>" }
+Invoke-RestMethod "$url/rest/v1/players?select=name&order=name" -Headers $h
+Invoke-RestMethod "$url/rest/v1/rpc/add_player" -Method Post -Headers $h -ContentType application/json `
+  -Body '{"player_name": "Arif", "pin": "1234"}'
+```
+
+## Checking it
+```powershell
+.\.venv\Scripts\python -m tools.show_matches               # what's saved on this PC (and synced or not)
+.\.venv\Scripts\python -m tracker.main --perf --debug        # console log, CPU use, debug screenshots
+```
+**Debug screenshots** are only saved with `--debug` (never by `start.bat`): one every 15 s
+while nothing on screen is recognised, into `data\debug`, keeping the newest 300
+(~250 MB). Delete the folder any time.
+
+**Testing (development PC only).** The tests, the sample screenshots and the local
+stand-ins (`tests/`, `samples/`, `tools/fake_supabase.py`, `tools/replay_test.py`) are
+kept out of the GitHub repo by `.gitignore`, so the gaming PC never gets them and
+`setup.bat` skips the self-test there. On the PC that has them:
+```powershell
+.\.venv\Scripts\python -m pip install pytest
+.\.venv\Scripts\python -m pytest -q                        # all tests
+.\.venv\Scripts\python -m tools.replay_test samples        # what each screenshot reads as
+.\.venv\Scripts\python -m tools.fake_supabase              # local stand-in for Supabase + the page
+```
+With `fake_supabase` running, open
+`http://127.0.0.1:54321/?api=http://127.0.0.1:54321&key=local-anon` to see the page with
+this PC's real matches (add `--demo` for made-up ones). Run the tracker with
+`--local-live` to try the **📺 Live** tab against it: only live updates go there, saved
+matches still go to the real Supabase. Its PIN is `1234`; deleting there only hides
+matches until it restarts.
+
+Live updates add one tiny upload when something changes (kickoff, a goal, the minute,
+a pause, players picked), at most every 5 s, plus one every 30 s while a match is on.
+Nothing is sent between matches.
+
+Measured cost: about 2–4% of one CPU core while in a match, nearly zero when the game
+isn't running, at below-normal priority. Check it with `python -m tracker.main --perf`.

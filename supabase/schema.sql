@@ -1,0 +1,276 @@
+-- FIFA session tracker: run once in Supabase → SQL Editor → New query → Run.
+--
+-- Who can do what:
+--   * the standings page uses the PUBLISHABLE (anon) key: it can only READ.
+--   * the tracker on the gaming PC uses the SECRET (service_role) key, which
+--     bypasses row level security: only it can add or change matches.
+-- There is deliberately no insert/update/delete policy, so the public key in
+-- the web page can't be used to write fake results.
+
+create table if not exists public.matches (
+    id            text primary key,            -- made by the tracker
+    played_at     timestamptz not null,        -- kickoff
+    session_date  date not null,               -- the evening's date (day starts 06:00)
+    home_player   text,                        -- null = nobody picked in the popup
+    away_player   text,
+    home_code     text,                        -- scoreboard code, e.g. TOT ("?" if none)
+    away_code     text,
+    home_team     text,                        -- full name from the menus, if seen
+    away_team     text,
+    home_goals    integer not null,
+    away_goals    integer not null,
+    ended_early   boolean not null default false,   -- quit / restarted before 90'
+    ended_minute  real,
+    went_to_pens  boolean not null default false,
+    vs_ai         boolean not null default false,   -- unused (always false)
+    restart_of    text,
+    source        text not null default 'auto',
+    deleted       boolean not null default false,   -- "Undo last match" in the tray
+    updated_at    timestamptz not null default now()
+);
+
+-- penalty shootout score (added later: "add column if not exists" upgrades old tables)
+alter table public.matches add column if not exists home_pens integer;
+alter table public.matches add column if not exists away_pens integer;
+
+create index if not exists matches_played_at on public.matches (played_at desc);
+
+alter table public.matches enable row level security;
+
+drop policy if exists "standings page can read" on public.matches;
+create policy "standings page can read"
+    on public.matches for select
+    to anon, authenticated
+    using (true);
+
+
+-- ------------------------------------------------------------------- live ---
+-- One row ('now'): the match being played right now, for the page's Live tab.
+-- The tracker updates it every few seconds while a match is on (secret key);
+-- anyone can read it.
+create table if not exists public.live (
+    id            text primary key default 'now',
+    status        text not null default 'idle',   -- playing | ended | idle
+    match_id      text,
+    home_player   text,
+    away_player   text,
+    home_code     text,
+    away_code     text,
+    home_team     text,
+    away_team     text,
+    home_goals    integer not null default 0,
+    away_goals    integer not null default 0,
+    minute        real,                             -- clock, in game minutes
+    paused        boolean not null default false,   -- board hidden: half time, pause, replay
+    went_to_pens  boolean not null default false,
+    home_pens     integer,
+    away_pens     integer,
+    started_at    timestamptz,
+    updated_at    timestamptz not null default now()   -- tracker heartbeat
+);
+alter table public.live add column if not exists home_pens integer;
+alter table public.live add column if not exists away_pens integer;
+alter table public.live enable row level security;
+drop policy if exists "anyone can watch live" on public.live;
+create policy "anyone can watch live"
+    on public.live for select
+    to anon, authenticated
+    using (true);
+
+-- ---------------------------------------------------------------- players ---
+-- The player list (the names in the tracker's "Who's <team>?" dropdowns), and
+-- admin actions. Everything that changes data needs the group PIN, which is
+-- checked inside the database: the page's public key alone can't change anything.
+--
+--   list players    GET  /rest/v1/players?select=name,added_at&order=name   (anyone)
+--   check the PIN   POST /rest/v1/rpc/check_pin       {"pin"}               -> true/false
+--   add a player    POST /rest/v1/rpc/add_player      {"player_name", "pin"}
+--   remove a player POST /rest/v1/rpc/remove_player   {"player_name", "pin"} -> true/false
+--   rename a player POST /rest/v1/rpc/rename_player   {"from_name", "to_name", "pin"} -> matches changed
+--                   (renames them in every match too; renaming to an existing
+--                   name merges the two. The tracker replays player_renames on
+--                   the gaming PC so its saved matches and dropdowns follow.)
+--   rename history  GET  /rest/v1/player_renames?select=old_name,new_name&order=id  (anyone)
+--   delete matches  POST /rest/v1/rpc/delete_matches  {"pin", "from_date", "to_date"}
+--                   (session dates, both optional, inclusive)              -> rows deleted
+
+create table if not exists public.players (
+    name      text primary key check (length(name) between 1 and 30),
+    added_at  timestamptz not null default now()
+);
+create unique index if not exists players_name_nocase on public.players (lower(name));
+
+alter table public.players enable row level security;
+drop policy if exists "anyone can list players" on public.players;
+create policy "anyone can list players"
+    on public.players for select
+    to anon, authenticated
+    using (true);
+
+create table if not exists public.player_renames (
+    id          bigint generated always as identity primary key,
+    old_name    text not null,
+    new_name    text not null,
+    renamed_at  timestamptz not null default now()
+);
+alter table public.player_renames enable row level security;
+drop policy if exists "anyone can read renames" on public.player_renames;
+create policy "anyone can read renames"
+    on public.player_renames for select
+    to anon, authenticated
+    using (true);
+
+create extension if not exists pgcrypto with schema extensions;
+create schema if not exists private;                 -- not exposed through the API
+revoke all on schema private from anon, authenticated;
+create table if not exists private.settings (key text primary key, value text not null);
+
+-- >>> CHANGE 1234 to your group's PIN (longer is safer). Re-run just this
+--     statement to change it later.
+insert into private.settings (key, value)
+values ('admin_pin', extensions.crypt('1234', extensions.gen_salt('bf')))
+on conflict (key) do update set value = excluded.value;
+
+create or replace function private.require_pin(pin text)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+    hashed text;
+begin
+    select value into hashed from private.settings where key = 'admin_pin';
+    if hashed is null or extensions.crypt(coalesce(pin, ''), hashed) <> hashed then
+        perform pg_sleep(1);                          -- slows down PIN guessing
+        raise exception 'wrong PIN' using errcode = '28P01';
+    end if;
+end;
+$$;
+revoke all on function private.require_pin(text) from public, anon, authenticated;
+
+create or replace function public.check_pin(pin text)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+    perform private.require_pin(pin);
+    return true;
+exception when sqlstate '28P01' then
+    return false;
+end;
+$$;
+
+drop function if exists public.add_player(text, text);
+create function public.add_player(player_name text, pin text)
+returns public.players
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+    clean  text := regexp_replace(btrim(coalesce(player_name, '')), '\s+', ' ', 'g');
+    result public.players;
+begin
+    perform private.require_pin(pin);
+    if length(clean) < 1 or length(clean) > 30 then
+        raise exception 'name must be 1-30 characters' using errcode = '22023';
+    end if;
+    insert into public.players (name) values (clean) on conflict do nothing;
+    select * into result from public.players where lower(name) = lower(clean);
+    return result;
+end;
+$$;
+
+create or replace function public.remove_player(player_name text, pin text)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+    perform private.require_pin(pin);
+    delete from public.players where lower(name) = lower(btrim(coalesce(player_name, '')));
+    return found;                                    -- their past matches are kept
+end;
+$$;
+
+create or replace function public.rename_player(from_name text, to_name text, pin text)
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+    old_clean text := regexp_replace(btrim(coalesce(from_name, '')), '\s+', ' ', 'g');
+    new_clean text := regexp_replace(btrim(coalesce(to_name, '')), '\s+', ' ', 'g');
+    existing  text;
+    n integer;
+    m integer;
+begin
+    perform private.require_pin(pin);
+    if length(new_clean) < 1 or length(new_clean) > 30 then
+        raise exception 'name must be 1-30 characters' using errcode = '22023';
+    end if;
+    if length(old_clean) < 1 or old_clean = new_clean then
+        return 0;
+    end if;
+    select name into existing from public.players
+     where lower(name) = lower(new_clean) and lower(name) <> lower(old_clean);
+    if existing is not null then                     -- merge into that player
+        new_clean := existing;
+        delete from public.players where lower(name) = lower(old_clean);
+    else
+        update public.players set name = new_clean where lower(name) = lower(old_clean);
+    end if;
+    update public.matches set home_player = new_clean where lower(home_player) = lower(old_clean);
+    get diagnostics n = row_count;
+    update public.matches set away_player = new_clean where lower(away_player) = lower(old_clean);
+    get diagnostics m = row_count;
+    insert into public.player_renames (old_name, new_name) values (old_clean, new_clean);
+    return n + m;
+end;
+$$;
+
+create or replace function public.delete_matches(pin text, from_date date default null, to_date date default null)
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+    n integer;
+begin
+    perform private.require_pin(pin);
+    delete from public.matches
+     where (from_date is null or session_date >= from_date)
+       and (to_date   is null or session_date <= to_date);
+    get diagnostics n = row_count;
+    return n;
+end;
+$$;
+
+do $$
+declare f text;
+begin
+    foreach f in array array['check_pin(text)', 'add_player(text, text)', 'remove_player(text, text)',
+                             'rename_player(text, text, text)',
+                             'delete_matches(text, date, date)'] loop
+        execute format('revoke all on function public.%s from public', f);
+        execute format('grant execute on function public.%s to anon, authenticated', f);
+    end loop;
+end $$;
+
+delete from private.settings where key = 'players_pin';   -- old name of the PIN
+
+-- Table access for the API. Newer Supabase projects don't open tables made in
+-- SQL to the API by default, so say it explicitly. Grants decide whether a key
+-- may touch a table at all; the row-level-security policies above still decide
+-- what it may do: the public (anon) key can only read.
+grant usage on schema public to anon, authenticated, service_role;
+grant select on public.matches, public.live, public.players, public.player_renames
+    to anon, authenticated;
+grant all on public.matches, public.live, public.players, public.player_renames to service_role;
+grant usage, select on all sequences in schema public to service_role;

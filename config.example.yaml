@@ -1,0 +1,21 @@
+# Copy to config.yaml and fill in.
+
+# Everyone who plays: these are the names in the "Who's <team>?" dropdowns.
+players:
+  - Person 1
+  - Friend 2
+  - Friend 3
+  - Friend 4
+
+# Exact process name of the game (Task Manager > Details tab while FC 26 runs).
+game_process: [FC26.exe]
+
+# 0-0 restarts with fewer in-game minutes than this are treated as "oops" and dropped.
+min_minute_to_count: 10
+
+# Upload results for the standings page (leave out to keep everything on this PC).
+# Supabase → Project Settings → API Keys. Use the SECRET key here: it can write,
+# so it only lives in config.yaml on the gaming PC (config.yaml is not committed).
+supabase:
+  url: https://<your-project>.supabase.co
+  key: <secret key>

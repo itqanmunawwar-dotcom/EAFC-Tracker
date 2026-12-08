@@ -1,0 +1,1143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FC Nights · Standings</title>
+<meta name="theme-color" content="#3aa6e6">
+<style>
+  :root {
+    --bg: rgba(255,255,255,.7); --card: rgba(255,255,255,.58); --line: rgba(20,90,150,.16);
+    --fg: #0b2f4e; --muted: #4f7491; --accent: #1793dd;
+    --win: #2fa83a; --draw: #d99a00; --loss: #dd3b33;
+    --glass-edge: rgba(255,255,255,.9);
+    --shadow: 0 10px 28px rgba(0,70,140,.18), 0 2px 6px rgba(0,70,140,.10);
+    --gel-blue: linear-gradient(#9fe2ff 0%, #4cb9f2 45%, #1a8fd9 52%, #2aa5ea 100%);
+    --gel-green: linear-gradient(#c6f59a 0%, #77d34a 45%, #3fae22 52%, #5cc63a 100%);
+    --gel-red: linear-gradient(#ffb3a8 0%, #f2665a 45%, #d33a2e 52%, #e65246 100%);
+    --gel-amber: linear-gradient(#ffe7a3 0%, #ffc93d 45%, #e8a200 52%, #f5b81c 100%);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg);
+         font: 15px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 860px; margin: 0 auto; padding: 20px 16px 48px; }
+  header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  h1 { font-size: 26px; margin: 0; letter-spacing: -.02em; }
+  h1 span { color: var(--accent); }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted);
+       margin: 28px 0 10px; font-weight: 600; }
+  .sub { color: var(--muted); font-size: 13px; }
+  .filter { display: flex; gap: 8px; margin-top: 16px; flex-wrap: wrap; align-items: flex-end;
+            background: var(--card); border-radius: 12px; padding: 10px 12px; }
+  .field { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+  .field > span { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+  select, input[type=date], input[type=text], input[type=password] {
+    background: var(--bg); color: var(--fg); border: 1px solid var(--line); border-radius: 8px;
+    padding: 8px 10px; font: inherit; font-size: 14px; min-width: 0; color-scheme: dark; }
+  select:focus, input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  .filter .field:first-child select { min-width: 170px; }
+  [hidden] { display: none !important; }
+  .tabs { display: flex; gap: 2px; margin-top: 16px; border-bottom: 1px solid var(--line); overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+  .tabs button { background: none; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px;
+                 color: var(--muted); padding: 10px 14px; font: inherit; font-size: 14px; cursor: pointer; white-space: nowrap; }
+  .tabs button:hover { color: var(--fg); }
+  .tabs button[aria-selected="true"] { color: var(--fg); border-bottom-color: var(--accent); font-weight: 600; }
+  .tabs button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .lock { max-width: 460px; margin-top: 18px; }
+  .tabs .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--loss);
+               margin-left: 6px; vertical-align: 2px; animation: pulse 1.4s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: .25; } }
+  @media (prefers-reduced-motion: reduce) { .tabs .dot, .pulse { animation: none; } }
+  .livecard { background: var(--card); border-radius: 14px; padding: 18px 16px 14px; margin-top: 18px; text-align: center; }
+  .lstatus { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 700;
+             letter-spacing: .06em; text-transform: uppercase; padding: 4px 10px; border-radius: 999px;
+             background: rgba(239,111,108,.14); color: var(--loss); }
+  .lstatus.off { background: var(--line); color: var(--muted); }
+  .lstatus.ft { background: rgba(61,220,151,.12); color: var(--win); }
+  .pulse { width: 8px; height: 8px; border-radius: 50%; background: currentColor; animation: pulse 1.4s ease-in-out infinite; }
+  .lrow { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 12px; margin: 18px 0 14px; }
+  .lside { min-width: 0; }
+  .lside b { display: block; font-size: 20px; overflow-wrap: anywhere; }
+  .lside small { display: block; color: var(--muted); font-size: 13px; margin-top: 2px; overflow-wrap: anywhere; }
+  .lside.lead b { color: var(--win); }
+  .lside.nobody b { color: var(--muted); font-weight: 500; font-style: italic; }
+  .lscore { font-size: 52px; font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: -.03em; line-height: 1; }
+  .lfoot { color: var(--muted); font-size: 12px; }
+  .lpens { font-size: 15px; font-weight: 600; color: var(--draw); letter-spacing: 0; margin-top: 6px; }
+  .lfoot.warn { color: var(--draw); }
+  .lh2h { margin-top: 10px; background: var(--card); border-radius: 12px; padding: 12px 14px; font-size: 14px;
+          display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+  .lh2h span { color: var(--muted); }
+  @media (max-width: 560px) { .lscore { font-size: 40px; } .lside b { font-size: 17px; } }
+  .card { background: var(--card); border-radius: 12px; overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th, td { padding: 10px 8px; text-align: center; white-space: nowrap; }
+  th { color: var(--muted); font-weight: 500; font-size: 12px; border-bottom: 1px solid var(--line); }
+  tbody tr + tr td { border-top: 1px solid var(--line); }
+  td.name, th.name { text-align: left; }
+  td.name b { font-weight: 600; }
+  td.name small { display: block; color: var(--muted); font-size: 12px; }
+  td.pts { font-weight: 700; font-size: 16px; }
+  .rank { color: var(--muted); width: 28px; }
+  tr.leader .rank { color: var(--accent); font-weight: 700; }
+  .form { display: inline-flex; gap: 3px; }
+  .form i { width: 18px; height: 18px; border-radius: 4px; font: 600 11px/18px system-ui; color: #111;
+            font-style: normal; }
+  .W { background: var(--win); } .D { background: var(--draw); } .L { background: var(--loss); }
+  @media (max-width: 560px) { .hide-sm { display: none; } th, td { padding: 9px 5px; } }
+  .h2h td.cell { font-size: 13px; }
+  .h2h td.self { color: var(--line); }
+  .h2h .up { color: var(--win); } .h2h .down { color: var(--loss); }
+  .day { padding: 10px 14px 4px; color: var(--muted); font-size: 12px; font-weight: 600;
+         text-transform: uppercase; letter-spacing: .06em; }
+  .match { display: grid; grid-template-columns: 44px 1fr auto 1fr; gap: 8px; align-items: center;
+           padding: 9px 14px; border-top: 1px solid var(--line); }
+  .match .t { color: var(--muted); font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .match .side { min-width: 0; }
+  .match .side b, .match .side small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .match .side small { color: var(--muted); font-size: 12px; }
+  .match .home { text-align: right; }
+  .score { font-weight: 700; font-size: 17px; font-variant-numeric: tabular-nums; min-width: 54px; text-align: center; }
+  .won b { color: var(--fg); } .lost b { color: var(--muted); font-weight: 500; }
+  .badge { display: inline-block; font-size: 11px; padding: 1px 6px; border-radius: 4px; margin-left: 4px;
+           background: var(--line); color: var(--muted); font-weight: 500; vertical-align: 1px; }
+  .badge.quit { background: rgba(239,111,108,.15); color: var(--loss); }
+  .notes { grid-column: 2 / -1; text-align: center; margin-top: -4px; }
+  .empty, .error { background: var(--card); border-radius: 12px; padding: 22px; color: var(--muted); text-align: center; }
+  .error { color: var(--loss); text-align: left; }
+  .error code { color: var(--fg); }
+  .more { display: block; width: 100%; background: none; border: 0; border-top: 1px solid var(--line);
+          color: var(--accent); padding: 12px; font: inherit; cursor: pointer; }
+  .banter { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  @media (max-width: 700px) { .banter { grid-template-columns: repeat(2, 1fr); } }
+  .bcard { background: var(--card); border-radius: 12px; padding: 12px 14px; min-width: 0; }
+  .bcard .k { font-size: 12px; color: var(--muted); display: flex; gap: 6px; align-items: center; }
+  .bcard .k span { font-size: 15px; }
+  .bcard { display: flex; flex-direction: column; }
+  .bmain { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; margin: 6px 0 4px; }
+  .bcard b { display: block; font-size: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  .num { flex: none; text-align: right; line-height: 1; }
+  .num strong { display: block; font-size: 28px; font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+  .num em { display: block; font-style: normal; font-size: 11px; color: var(--muted); margin-top: 3px; white-space: nowrap; }
+  .bcard small { color: var(--muted); font-size: 12px; display: block; margin-top: auto; }
+  .bcard.hot b, .bcard.hot .num strong { color: var(--win); }
+  .bcard.cold b, .bcard.cold .num strong { color: var(--loss); }
+  @media (max-width: 560px) {
+    .bmain { flex-direction: column; align-items: flex-start; gap: 4px; }
+    .bcard b { white-space: normal; overflow-wrap: anywhere; font-size: 16px; }
+    .num { display: flex; align-items: baseline; gap: 6px; text-align: left; }
+    .num strong { font-size: 24px; } .num em { margin-top: 0; white-space: normal; }
+  }
+  .pad { padding: 14px; }
+  .sec-head { display: flex; align-items: center; justify-content: space-between; margin: 28px 0 10px; }
+  .sec-head h2 { margin: 0; }
+  .btn { background: var(--accent); color: #0d1a13; border: 0; border-radius: 8px; padding: 8px 14px;
+         font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+  .btn.ghost { background: transparent; color: var(--fg); border: 1px solid var(--line); font-weight: 500; }
+  .btn.ghost:hover { border-color: var(--muted); }
+  .btn.sm { padding: 5px 10px; font-size: 13px; }
+  .btn.red { background: transparent; color: var(--loss); border: 1px solid rgba(239,111,108,.4); font-weight: 500; }
+  .btn.red.armed, .btn.red.solid { background: var(--loss); color: #1a0d0d; border-color: var(--loss); font-weight: 600; }
+  .btn:disabled { opacity: .45; cursor: default; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .row > input[type=text], .row > input[type=password] { flex: 1 1 160px; }
+  .msg { font-size: 13px; color: var(--muted); min-height: 18px; }
+  .msg.bad { color: var(--loss); } .msg.good { color: var(--win); }
+  .unlock { border-bottom: 1px solid var(--line); }
+  .unlock p { margin: 0 0 10px; color: var(--muted); font-size: 13px; }
+  .check { font-size: 13px; color: var(--muted); display: flex; gap: 6px; align-items: center; }
+  .adder { border-bottom: 1px solid var(--line); }
+  .plist { list-style: none; margin: 0; padding: 0; }
+  .prow { display: flex; align-items: center; gap: 12px; padding: 10px 14px; }
+  .prow + .prow { border-top: 1px solid var(--line); }
+  .av { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; flex: none;
+        font-weight: 700; color: #fff; font-size: 15px; }
+  .pinfo { flex: 1; min-width: 0; }
+  .pinfo b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pinfo small { color: var(--muted); font-size: 12px; }
+  .prow.extra .av { opacity: .5; }
+  .teams { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+  .tchip { font-size: 12px; background: var(--bg); border: 1px solid var(--line); border-radius: 6px;
+           padding: 2px 7px; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .pinfo .tchip b { display: inline; color: var(--fg); font-weight: 600; margin-right: 4px; }
+  .tchip.up { border-color: rgba(61,220,151,.45); } .tchip.down { border-color: rgba(239,111,108,.45); }
+  .pact { display: flex; gap: 6px; flex: none; }
+  .ren { display: flex; gap: 6px; flex: 1; min-width: 0; flex-wrap: wrap; }
+  .ren input { flex: 1 1 140px; }
+  .tag { font-size: 11px; color: var(--draw); border: 1px solid rgba(233,196,106,.35); border-radius: 4px;
+         padding: 0 5px; margin-left: 6px; vertical-align: 1px; }
+  .danger { border: 1px solid rgba(239,111,108,.35); }
+  .danger p { margin: 0 0 12px; color: var(--muted); font-size: 13px; }
+  .seg { display: inline-flex; background: var(--bg); border: 1px solid var(--line); border-radius: 9px; padding: 3px; gap: 2px; flex-wrap: wrap; }
+  .seg label { cursor: pointer; }
+  .seg input { position: absolute; opacity: 0; pointer-events: none; }
+  .seg span { display: block; padding: 6px 12px; border-radius: 7px; font-size: 13px; color: var(--muted); }
+  .seg input:checked + span { background: var(--line); color: var(--fg); }
+  .seg input:focus-visible + span { outline: 2px solid var(--accent); }
+  .del-sum { margin: 12px 0; font-size: 14px; }
+  .del-sum b { color: var(--loss); }
+  code.cmd { display: block; background: var(--bg); border: 1px solid var(--line); border-radius: 8px;
+             padding: 8px 10px; margin-top: 6px; font-size: 12px; overflow-x: auto; white-space: nowrap; color: var(--fg); }
+  footer { margin-top: 28px; color: var(--muted); font-size: 12px; text-align: center; }
+
+  /* ---------- Frutiger Aero: sky, glass, gel, bubbles ---------- */
+  body { font-family: "Frutiger", "Frutiger Next", "Segoe UI", "Myriad Pro", "Helvetica Neue", Arial, sans-serif;
+         min-height: 100vh;
+         background:
+           radial-gradient(120% 60% at 50% 115%, #7fd65a 0%, #a8e27f 22%, rgba(190,240,160,0) 46%),
+           linear-gradient(180deg, #2d8fdc 0%, #59b4ef 26%, #a9dcf8 55%, #e4f6ff 78%, #f3fbff 100%);
+         background-attachment: fixed; }
+  body::before, body::after { content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 0; }
+  body::before {           /* bubbles */
+    background:
+      radial-gradient(circle at 30% 30%, rgba(255,255,255,.95) 0 6%, rgba(255,255,255,.25) 32%, rgba(255,255,255,.08) 62%, rgba(255,255,255,0) 70%) 6% 18% / 90px 90px no-repeat,
+      radial-gradient(circle at 30% 30%, rgba(255,255,255,.95) 0 6%, rgba(255,255,255,.22) 32%, rgba(255,255,255,.06) 62%, rgba(255,255,255,0) 70%) 92% 12% / 140px 140px no-repeat,
+      radial-gradient(circle at 30% 30%, rgba(255,255,255,.9) 0 7%, rgba(255,255,255,.2) 34%, rgba(255,255,255,0) 70%) 84% 58% / 60px 60px no-repeat,
+      radial-gradient(circle at 30% 30%, rgba(255,255,255,.9) 0 7%, rgba(255,255,255,.2) 34%, rgba(255,255,255,0) 70%) 3% 72% / 46px 46px no-repeat,
+      radial-gradient(circle at 30% 30%, rgba(255,255,255,.85) 0 8%, rgba(255,255,255,.18) 36%, rgba(255,255,255,0) 70%) 70% 88% / 34px 34px no-repeat,
+      radial-gradient(circle at 30% 30%, rgba(255,255,255,.85) 0 8%, rgba(255,255,255,.18) 36%, rgba(255,255,255,0) 70%) 18% 92% / 70px 70px no-repeat; }
+  body::after {            /* glossy light swoosh across the sky */
+    background:
+      radial-gradient(140% 38% at 20% 34%, rgba(255,255,255,0) 58%, rgba(255,255,255,.55) 60.5%, rgba(255,255,255,0) 66%),
+      radial-gradient(160% 40% at 85% 44%, rgba(255,255,255,0) 60%, rgba(220,255,250,.35) 62%, rgba(255,255,255,0) 68%); }
+  main { position: relative; z-index: 1; }
+  @media (max-width: 560px) { body::before { opacity: .55; } }
+
+  header { align-items: center; }
+  h1 { font-size: 30px; font-weight: 700; letter-spacing: -.01em; display: flex; align-items: center; gap: 10px;
+       color: #fff; text-shadow: 0 1px 0 rgba(0,60,120,.35), 0 2px 12px rgba(0,60,140,.35); }
+  h1::before { content: ""; width: 34px; height: 34px; border-radius: 50%; flex: none;
+       background: radial-gradient(circle at 34% 28%, #fff 0 10%, rgba(255,255,255,0) 32%),
+                   radial-gradient(circle at 50% 80%, #b9ff8a 0%, #42c02a 45%, #0f7f2a 100%);
+       box-shadow: inset 0 -3px 6px rgba(0,60,0,.35), 0 3px 8px rgba(0,60,30,.35), 0 0 0 2px rgba(255,255,255,.7); }
+  h1 span { color: #eaffd2; }
+  .sub { color: rgba(255,255,255,.92); text-shadow: 0 1px 2px rgba(0,50,100,.45); }
+  h2 { color: #0d4a7a; text-shadow: 0 1px 0 rgba(255,255,255,.8); font-weight: 700; }
+  .card .sub, .livecard .sub, .empty .sub { color: var(--muted); text-shadow: none; }
+
+  /* glass panels */
+  .card, .filter, .livecard, .lh2h, .bcard, .empty, .error {
+    background: linear-gradient(180deg, rgba(255,255,255,.82) 0%, rgba(255,255,255,.55) 48%, rgba(235,248,255,.5) 100%);
+    -webkit-backdrop-filter: blur(14px) saturate(160%); backdrop-filter: blur(14px) saturate(160%);
+    border: 1px solid var(--glass-edge); border-radius: 16px;
+    box-shadow: var(--shadow), inset 0 1px 0 #fff, inset 0 -1px 0 rgba(120,190,240,.35); }
+  .error { color: var(--loss); }
+  .danger { border-color: rgba(221,59,51,.45); }
+
+  /* tabs: a glass bar with gel pills */
+  .tabs { border: 1px solid var(--glass-edge); border-radius: 999px; padding: 4px; gap: 4px;
+          background: linear-gradient(180deg, rgba(255,255,255,.7), rgba(255,255,255,.35));
+          -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+          box-shadow: var(--shadow), inset 0 1px 0 #fff; }
+  .tabs button { border: 0; margin: 0; border-radius: 999px; color: #0d4a7a; padding: 8px 15px;
+                 transition: background .15s, box-shadow .15s; }
+  .tabs button:hover { color: #0b2f4e; background: rgba(255,255,255,.65); }
+  .tabs button[aria-selected="true"] { color: #fff; background: var(--gel-blue); border: 0;
+        text-shadow: 0 1px 1px rgba(0,50,110,.55);
+        box-shadow: inset 0 1px 0 rgba(255,255,255,.8), 0 2px 6px rgba(0,90,170,.35), 0 0 0 1px #1479c0; }
+
+  /* inputs: white glass with an inner shadow */
+  select, input[type=date], input[type=text], input[type=password] {
+    background: linear-gradient(#fff, #f2f9ff); color: var(--fg); color-scheme: light;
+    border: 1px solid #9cc8e8; border-radius: 8px; box-shadow: inset 0 1px 3px rgba(0,60,120,.15); }
+  select:focus, input:focus { outline: none; border-color: #2aa5ea; box-shadow: 0 0 0 3px rgba(42,165,234,.3), inset 0 1px 3px rgba(0,60,120,.15); }
+  .field > span { color: #2f6690; font-weight: 600; }
+
+  /* gel buttons */
+  .btn { background: var(--gel-blue); color: #fff; border: 1px solid #1479c0; border-radius: 999px;
+         text-shadow: 0 1px 1px rgba(0,50,110,.5);
+         box-shadow: inset 0 1px 0 rgba(255,255,255,.85), 0 2px 5px rgba(0,80,160,.3); }
+  .btn:hover:not(:disabled) { filter: brightness(1.07) saturate(1.1); }
+  .btn:active:not(:disabled) { filter: brightness(.95); box-shadow: inset 0 2px 4px rgba(0,50,110,.35); }
+  .btn.ghost { background: linear-gradient(#fff, #e6f3fc 50%, #d6ebfa 51%, #eef7fd); color: #0d4a7a; text-shadow: none;
+               border: 1px solid #9cc8e8; box-shadow: inset 0 1px 0 #fff, 0 1px 3px rgba(0,80,160,.18); }
+  .btn.red { background: linear-gradient(#fff, #fdeceb 50%, #fadcd9 51%, #fdf0ef); color: var(--loss); text-shadow: none;
+             border: 1px solid rgba(221,59,51,.5); }
+  .btn.red.armed, .btn.red.solid { background: var(--gel-red); color: #fff; border-color: #b52a20;
+             text-shadow: 0 1px 1px rgba(110,0,0,.45); }
+  .more { color: #1479c0; font-weight: 600; }
+  .seg { background: rgba(255,255,255,.6); border-color: #9cc8e8; border-radius: 999px; }
+  .seg span { border-radius: 999px; color: #2f6690; }
+  .seg input:checked + span { background: var(--gel-blue); color: #fff; text-shadow: 0 1px 1px rgba(0,50,110,.5);
+        box-shadow: inset 0 1px 0 rgba(255,255,255,.8); }
+
+  /* table */
+  th { color: #2f6690; font-weight: 700; background: linear-gradient(rgba(255,255,255,.7), rgba(214,236,252,.6)); }
+  tbody tr:hover td { background: rgba(255,255,255,.45); }
+  tr.leader td { background: rgba(255,222,110,.26); }
+  tr.leader .rank { color: #c98a00; }
+  tr.leader .rank::before { content: "★ "; }
+  td.pts { color: #0d4a7a; }
+  .h2h .up { color: var(--win); font-weight: 600; } .h2h .down { color: var(--loss); }
+  .h2h td.self { color: rgba(20,90,150,.25); }
+
+  /* gel form pills */
+  .form i { border-radius: 50%; color: #fff; text-shadow: 0 1px 1px rgba(0,0,0,.35); font-size: 10px;
+            box-shadow: inset 0 1px 0 rgba(255,255,255,.75), 0 1px 2px rgba(0,40,80,.3); }
+  .form i.W, i.W { background: var(--gel-green); } .form i.D, i.D { background: var(--gel-amber); }
+  .form i.L, i.L { background: var(--gel-red); }
+
+  /* results */
+  .day { color: #0d4a7a; background: linear-gradient(rgba(255,255,255,.55), rgba(214,236,252,.35)); padding-bottom: 6px; }
+  .score { color: #0d4a7a; background: linear-gradient(#fff, #e3f2fc); border: 1px solid #b7d8ef; border-radius: 8px;
+           padding: 2px 6px; box-shadow: inset 0 1px 0 #fff; }
+  .badge { background: rgba(20,120,200,.12); color: #2f6690; border-radius: 999px; }
+  .badge.quit { background: rgba(221,59,51,.13); color: var(--loss); }
+
+  /* live */
+  .lstatus { background: var(--gel-red); color: #fff; text-shadow: 0 1px 1px rgba(110,0,0,.4);
+             box-shadow: inset 0 1px 0 rgba(255,255,255,.7), 0 2px 6px rgba(180,30,20,.3); }
+  .lstatus.off { background: linear-gradient(#fff, #e3eef6); color: var(--muted); text-shadow: none; box-shadow: inset 0 1px 0 #fff, 0 0 0 1px #b7d8ef; }
+  .lstatus.ft { background: var(--gel-green); color: #fff; text-shadow: 0 1px 1px rgba(0,70,0,.4); }
+  .lscore { background: linear-gradient(180deg, #2aa5ea 0%, #0f6fb8 55%, #0b4f88 100%);
+            -webkit-background-clip: text; background-clip: text; color: transparent;
+            filter: drop-shadow(0 2px 0 rgba(255,255,255,.9)); }
+  .lside.lead b { color: var(--win); }
+  .lpens { color: #b77f00; }
+  .tabs .dot { background: #ff3b2f; box-shadow: 0 0 6px #ff3b2f; }
+
+  /* awards */
+  .bcard { transition: transform .15s; }
+  .bcard:hover { transform: translateY(-2px); }
+  .bcard .k { color: #2f6690; font-weight: 600; }
+  .num strong { color: #0d4a7a; }
+  .bcard.hot b, .bcard.hot .num strong { color: var(--win); }
+  .bcard.cold b, .bcard.cold .num strong { color: var(--loss); }
+
+  /* players */
+  .av { position: relative; overflow: hidden; text-shadow: 0 1px 1px rgba(0,0,0,.35);
+        box-shadow: inset 0 -3px 6px rgba(0,0,0,.25), 0 2px 5px rgba(0,50,100,.3), 0 0 0 2px #fff; }
+  .av::after { content: ""; position: absolute; left: 12%; right: 12%; top: 4%; height: 46%; border-radius: 50%;
+               background: linear-gradient(rgba(255,255,255,.75), rgba(255,255,255,.05)); }
+  .tchip { background: linear-gradient(#fff, #eef7fd); border-color: #b7d8ef; color: #2f6690; border-radius: 999px; }
+  .tchip.up { border-color: rgba(47,168,58,.55); } .tchip.down { border-color: rgba(221,59,51,.5); }
+  .tag { color: #b77f00; border-color: rgba(217,154,0,.5); }
+  code.cmd { background: #f3f9fd; border-color: #b7d8ef; color: #0b2f4e; }
+  footer { color: rgba(11,47,78,.7); }
+  @media (prefers-reduced-motion: reduce) { .bcard, .tabs button { transition: none; } .bcard:hover { transform: none; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1 id="title">FC <span>Nights</span></h1>
+    <div class="sub" id="status">Loading…</div>
+  </header>
+  <nav class="tabs" role="tablist" aria-label="Sections">
+    <button role="tab" data-tab="live" aria-selected="false">📺 Live<i class="dot" id="live-dot" hidden></i></button>
+    <button role="tab" data-tab="standings" aria-selected="true">📊 Standings</button>
+    <button role="tab" data-tab="awards" aria-selected="false">🏆 Awards</button>
+    <button role="tab" data-tab="players" aria-selected="false">👥 Players</button>
+    <button role="tab" data-tab="delete" aria-selected="false">🗑️ Delete data</button>
+  </nav>
+  <form class="filter" id="filter" onsubmit="return false" aria-label="Filter matches">
+    <label class="field"><span>Period</span>
+      <select id="f-kind">
+        <option value="session">Last session</option>
+        <option value="day">A session day…</option>
+        <option value="week">This week</option>
+        <option value="lastweek">Last week</option>
+        <option value="7d">Last 7 days</option>
+        <option value="month">A month…</option>
+        <option value="30d">Last 30 days</option>
+        <option value="range">Custom dates…</option>
+        <option value="all">All time</option>
+      </select></label>
+    <label class="field" id="f-day-wrap" hidden><span>Day</span><select id="f-day"></select></label>
+    <label class="field" id="f-month-wrap" hidden><span>Month</span><select id="f-month"></select></label>
+    <label class="field" id="f-from-wrap" hidden><span>From</span><input type="date" id="f-from"></label>
+    <label class="field" id="f-to-wrap" hidden><span>To</span><input type="date" id="f-to"></label>
+  </form>
+  <div id="live-content" hidden></div>
+  <div id="content"></div>
+  <div id="banter-content" hidden></div>
+  <section id="lock" hidden>
+    <div class="card lock">
+      <div class="pad" id="unlock">
+        <p style="margin:0 0 10px;color:var(--muted);font-size:13px" id="lock-text">Enter the group PIN to add or remove players.</p>
+        <form class="row" id="unlock-form" autocomplete="off">
+          <input type="password" id="pin" inputmode="numeric" placeholder="Group PIN" aria-label="Group PIN" required>
+          <button class="btn">Unlock</button>
+          <button class="btn ghost" type="button" id="unlock-cancel">Cancel</button>
+        </form>
+        <label class="check" style="margin-top:8px"><input type="checkbox" id="remember" checked> Remember on this device</label>
+        <div class="msg" id="unlock-msg"></div>
+      </div>
+    </div>
+  </section>
+  <section id="players-sec" hidden>
+    <div class="sec-head"><h2>Players</h2><button class="btn ghost sm" id="manage-btn">🔒 Manage</button></div>
+    <div class="card">
+      <div class="adder pad" id="adder" hidden>
+        <form class="row" id="add-form" autocomplete="off">
+          <input type="text" id="new-name" maxlength="30" placeholder="New player's name" aria-label="New player's name" required>
+          <button class="btn">Add player</button>
+        </form>
+        <div class="msg" id="players-msg">New names reach the tracker's dropdowns within 5 minutes.</div>
+      </div>
+      <ul class="plist" id="players-list"><li class="prow"><span class="sub">Loading…</span></li></ul>
+    </div>
+  </section>
+  <section id="danger-zone" hidden>
+    <div class="sec-head"><h2>Delete matches</h2><button class="btn ghost sm" id="relock-btn">🔓 Lock</button></div>
+    <div class="card pad danger">
+      <p>Wipe test games before you start tracking for real. Deleted matches are gone for good.</p>
+      <div class="seg" role="radiogroup" aria-label="What to delete">
+        <label><input type="radio" name="del" value="all" checked><span>Everything</span></label>
+        <label><input type="radio" name="del" value="before"><span>Before a date</span></label>
+        <label><input type="radio" name="del" value="range"><span>Between dates</span></label>
+      </div>
+      <div class="row" id="del-before-wrap" style="margin-top:12px" hidden>
+        <label class="field"><span>Delete everything before</span><input type="date" id="del-before"></label>
+      </div>
+      <div class="row" id="del-range-wrap" style="margin-top:12px" hidden>
+        <label class="field"><span>From</span><input type="date" id="del-from"></label>
+        <label class="field"><span>To</span><input type="date" id="del-to"></label>
+      </div>
+      <div class="del-sum" id="del-sum"></div>
+      <button class="btn red solid" id="del-btn" disabled>Delete</button>
+      <div class="msg" id="del-msg" style="margin-top:8px"></div>
+      <p style="margin:14px 0 0">This deletes them online. To also clear them from the gaming PC (pre-filled names, the tray's
+        <i>Today's matches</i>), run this there with the tracker closed:<code class="cmd" id="del-cmd"></code></p>
+    </div>
+  </section>
+  <footer>Recorded automatically from the scoreboard · 3 pts win, 1 draw · matches with no player picked don't count ·
+    a rage quit is blamed on whoever was losing when the match was abandoned</footer>
+</main>
+<script src="config.js"></script>
+<script>
+"use strict";
+const cfg = window.FIFA_CONFIG || {};
+const qs = new URLSearchParams(location.search);
+const API = (qs.get("api") || cfg.url || "").trim().replace(/\/+$/, "").replace(/\/rest\/v1$/, "");  // with or without /rest/v1
+const KEY = qs.get("key") || cfg.key || "";
+const REFRESH_MS = 60_000;
+
+let all = [];            // every match, newest first
+const F = {kind: "session", day: "", month: "", from: "", to: ""};   // the period filter
+let pin = localStorage.getItem("fifa-pin") || sessionStorage.getItem("fifa-pin") || "";
+let editing = false;
+let renaming = null;     // the player whose name is being edited
+let tab = "standings";   // standings | awards | players | delete
+let lockAsked = false;   // Players tab: Manage was tapped, PIN box showing
+const TABS = ["live", "standings", "awards", "players", "delete"];
+const LIVE_POLL_MS = 5000;   // while the Live tab is open
+const STALE_S = 90;          // no word from the tracker for this long = signal lost
+let live = null;             // the live row; null = none yet / not available
+let liveErr = "";
+let hashGiven = !!location.hash;
+let shown = 25;          // results list length
+let players = null;      // [{name, added_at}] from the players table; null = unavailable
+const authHeaders = () => {
+  const h = {apikey: KEY};
+  if (KEY.startsWith("eyJ")) h.Authorization = "Bearer " + KEY;          // legacy anon JWT
+  return h;
+};
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+const dayLabel = (d) => new Date(d + "T12:00:00").toLocaleDateString(undefined, {weekday: "short", day: "numeric", month: "short"});
+const timeLabel = (iso) => new Date(iso).toLocaleTimeString(undefined, {hour: "2-digit", minute: "2-digit", hourCycle: "h23"});
+const team = (m, side) => m[side + "_team"] || (m[side + "_code"] && m[side + "_code"] !== "?" ? m[side + "_code"] : "");
+const counts = (m) => m.home_player && m.away_player;
+// A level game settled on penalties: the shootout winner gets the win (3 pts), goals stay as played.
+const shootout = (m) => m.went_to_pens && m.home_pens != null && m.away_pens != null && m.home_pens !== m.away_pens;
+function outcome(m, side) {              // "W" | "D" | "L" for that side
+  let a = m.home_goals, b = m.away_goals;
+  if (a === b && shootout(m)) { a = m.home_pens; b = m.away_pens; }
+  if (side === "away") [a, b] = [b, a];
+  return a > b ? "W" : a === b ? "D" : "L";
+}
+
+if (cfg.title) {
+  const [first, ...rest] = cfg.title.split(" ");
+  $("title").innerHTML = rest.length ? `${esc(first)} <span>${esc(rest.join(" "))}</span>` : esc(first);
+  document.title = cfg.title + " · Standings";
+}
+
+async function load() {
+  if (!API || !KEY) {
+    $("status").textContent = "";
+    $("content").innerHTML = `<div class="error" style="margin-top:16px">Not connected yet: put the Supabase
+      <code>url</code> and <b>publishable</b> <code>key</code> in <code>docs/config.js</code>.</div>`;
+    return;
+  }
+  const headers = authHeaders();
+  const playersReq = fetch(`${API}/rest/v1/players?select=name,added_at&order=name`, {headers})
+    .then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  try {
+    const r = await fetch(`${API}/rest/v1/matches?select=*&deleted=eq.false&order=played_at.desc&limit=5000`, {headers});
+    if (!r.ok) throw new Error(`HTTP ${r.status}: ${(await r.text()).slice(0, 200)}`);
+    all = await r.json();
+    players = await playersReq;
+    $("status").textContent = `Updated ${timeLabel(new Date().toISOString())}`;
+    fillFilter();
+    render();
+    fetchLive();
+    if (!renaming) renderPlayers();      // don't wipe a name being typed
+    renderDanger();
+  } catch (e) {
+    $("status").textContent = "Couldn't refresh";
+    if (!all.length) $("content").innerHTML = `<div class="error" style="margin-top:16px">Couldn't load matches: ${esc(e.message)}</div>`;
+  }
+}
+
+// ------------------------------------------------------------- filter ---
+const isoLocal = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const todaySession = () => isoLocal(new Date(Date.now() - 6 * 3600e3));      // evenings run past midnight
+const addDays = (s, n) => { const d = new Date(s + "T12:00:00"); d.setDate(d.getDate() + n); return isoLocal(d); };
+const monday = (s) => addDays(s, -((new Date(s + "T12:00:00").getDay() + 6) % 7));
+const shortDay = (s) => new Date(s + "T12:00:00").toLocaleDateString(undefined, {day: "numeric", month: "short"});
+const monthLabel = (m) => new Date(m + "-15T12:00:00").toLocaleDateString(undefined, {month: "long", year: "numeric"});
+const span = (a, b) => `${shortDay(a)} – ${shortDay(b)}`;
+
+function range() {                       // {from, to (inclusive session dates, null = open), label}
+  const t = todaySession(), last = all[0]?.session_date;
+  switch (F.kind) {
+    case "session": return last ? {from: last, to: last, label: `Last session · ${dayLabel(last)}`} : {label: "Last session"};
+    case "day": { const d = F.day || last; return d ? {from: d, to: d, label: dayLabel(d)} : {label: "Pick a day"}; }
+    case "week": { const a = monday(t); return {from: a, to: addDays(a, 6), label: `This week · ${span(a, addDays(a, 6))}`}; }
+    case "lastweek": { const a = addDays(monday(t), -7); return {from: a, to: addDays(a, 6), label: `Last week · ${span(a, addDays(a, 6))}`}; }
+    case "7d": return {from: addDays(t, -6), to: t, label: `Last 7 days · ${span(addDays(t, -6), t)}`};
+    case "30d": return {from: addDays(t, -29), to: t, label: `Last 30 days · ${span(addDays(t, -29), t)}`};
+    case "month": { const m = F.month || t.slice(0, 7); return {from: m + "-01", to: m + "-31", label: monthLabel(m)}; }
+    case "range": {
+      const a = F.from || null, b = F.to || null;
+      return {from: a, to: b, label: a && b ? span(a, b) : a ? `From ${dayLabel(a)}` : b ? `Until ${dayLabel(b)}` : "All time"};
+    }
+    default: return {from: null, to: null, label: "All time"};
+  }
+}
+const inRange = (m, r) => (!r.from || m.session_date >= r.from) && (!r.to || m.session_date <= r.to);
+function inPeriod() { const r = range(); return all.filter((m) => inRange(m, r)); }
+
+function fillFilter() {                  // options come from the data; show the inputs this period needs
+  const days = [...new Set(all.map((m) => m.session_date))];
+  const months = [...new Set([todaySession().slice(0, 7), ...days.map((d) => d.slice(0, 7))])].sort().reverse();
+  const count = (pred) => all.filter(pred).length;
+  $("f-day").innerHTML = days.map((d) => `<option value="${d}">${esc(dayLabel(d))} · ${count((m) => m.session_date === d)}</option>`).join("")
+    || `<option value="">No sessions yet</option>`;
+  $("f-month").innerHTML = months.map((m) => `<option value="${m}">${esc(monthLabel(m))}</option>`).join("");
+  if (F.day && days.includes(F.day)) $("f-day").value = F.day;
+  if (F.month && months.includes(F.month)) $("f-month").value = F.month;
+  $("f-kind").value = F.kind;
+  $("f-from").value = F.from; $("f-to").value = F.to;
+  $("f-day-wrap").hidden = F.kind !== "day";
+  $("f-month-wrap").hidden = F.kind !== "month";
+  $("f-from-wrap").hidden = $("f-to-wrap").hidden = F.kind !== "range";
+}
+
+function readHash() {
+  const h = new URLSearchParams(location.hash.slice(1));
+  const t = h.get("tab") === "banter" ? "awards" : h.get("tab");      // old links
+  tab = TABS.includes(t) ? t : "standings";
+  for (const k of Object.keys(F)) F[k] = h.get(k) || (k === "kind" ? "session" : "");
+}
+window.addEventListener("hashchange", () => {   // a pasted or edited link on an open page
+  readHash();
+  fillFilter();
+  showTab();
+  render();
+  if (tab === "delete") tryRemembered();
+  if (tab === "live") fetchLive();
+});
+function writeHash() {
+  const keep = {day: ["day"], month: ["month"], range: ["from", "to"]}[F.kind] || [];
+  const h = new URLSearchParams(F.kind === "session" ? [] : [["kind", F.kind], ...keep.filter((k) => F[k]).map((k) => [k, F[k]])]);
+  if (tab !== "standings") h.set("tab", tab);
+  history.replaceState(null, "", h.toString() ? "#" + h : location.pathname + location.search);
+}
+
+$("filter").addEventListener("change", (e) => {
+  const id = e.target.id;
+  if (id === "f-kind") {
+    F.kind = e.target.value;
+    if (F.kind === "day" && !F.day) F.day = $("f-day").value;
+    if (F.kind === "month" && !F.month) F.month = $("f-month").value;
+    if (F.kind === "range" && !F.from && !F.to) { F.from = addDays(todaySession(), -6); F.to = todaySession(); }
+  } else if (id === "f-day") F.day = e.target.value;
+  else if (id === "f-month") F.month = e.target.value;
+  else if (id === "f-from") F.from = e.target.value;
+  else if (id === "f-to") F.to = e.target.value;
+  shown = 25;
+  writeHash();
+  fillFilter();
+  render();
+});
+
+function table(matches) {
+  const t = {};
+  const row = (p) => (t[p] ??= {name: p, p: 0, w: 0, d: 0, l: 0, gf: 0, ga: 0, form: [], teams: {}});
+  for (const m of [...matches].reverse()) {           // oldest first, so form ends with the latest
+    if (!counts(m)) continue;
+    for (const [me, gf, ga, side] of [[m.home_player, m.home_goals, m.away_goals, "home"],
+                                       [m.away_player, m.away_goals, m.home_goals, "away"]]) {
+      const s = row(me);
+      const res = outcome(m, side);
+      s.p++; s.gf += gf; s.ga += ga; s[res.toLowerCase()]++; s.form.push(res);
+      const tm = team(m, side);
+      if (tm) s.teams[tm] = (s.teams[tm] || 0) + 1;
+    }
+  }
+  return Object.values(t).map((s) => ({...s, pts: s.w * 3 + s.d, gd: s.gf - s.ga,
+      fav: Object.entries(s.teams).sort((a, b) => b[1] - a[1])[0]?.[0] || ""}))
+    .sort((a, b) => b.pts - a.pts || b.gd - a.gd || b.gf - a.gf || a.name.localeCompare(b.name));
+}
+
+function render() {
+  const ms = inPeriod();
+  const counted = ms.filter(counts);
+  const st = table(ms);
+  let html = "";
+
+  const r = range();
+  html += `<h2>${esc(r.label)}</h2>`;
+  if (!ms.length) {
+    const empty = html + `<div class="empty">${all.length ? "No matches in this period." : "No matches yet."}</div>`;
+    $("content").innerHTML = $("banter-content").innerHTML = empty;
+    return;
+  }
+
+  // standings
+  if (st.length) {
+    html += `<h2>Table</h2><div class="card"><table><thead><tr>
+      <th class="rank">#</th><th class="name">Player</th><th>P</th><th>W</th><th>D</th><th>L</th>
+      <th class="hide-sm">GF</th><th class="hide-sm">GA</th><th>GD</th><th>Pts</th><th class="hide-sm">Form</th>
+      </tr></thead><tbody>`;
+    st.forEach((s, i) => {
+      html += `<tr class="${i === 0 ? "leader" : ""}"><td class="rank">${i + 1}</td>
+        <td class="name"><b>${esc(s.name)}</b></td>
+        <td>${s.p}</td><td>${s.w}</td><td>${s.d}</td><td>${s.l}</td>
+        <td class="hide-sm">${s.gf}</td><td class="hide-sm">${s.ga}</td><td>${s.gd > 0 ? "+" : ""}${s.gd}</td>
+        <td class="pts">${s.pts}</td>
+        <td class="hide-sm"><span class="form">${s.form.slice(-5).map((r) => `<i class="${r}">${r}</i>`).join("")}</span></td></tr>`;
+    });
+    html += `</tbody></table></div>`;
+  }
+
+  // banter
+  const cards = banter(ms);
+  $("banter-content").innerHTML = `<h2>${esc(r.label)}</h2>` + (cards.length
+    ? `<div class="banter">${cards.map((c) => `
+      <div class="bcard ${c.tone || ""}"><div class="k"><span>${c.icon}</span>${esc(c.title)}</div>
+      <div class="bmain"><b title="${esc(c.who)}">${esc(c.who)}</b>
+        <span class="num"><strong>${esc(c.stat)}</strong><em>${esc(c.unit)}</em></span></div>
+      <small>${esc(c.detail)}</small></div>`).join("")}</div>`
+    : `<div class="empty">Belum cukup game nak membahan. Mai main lagi, jangan lembik!</div>`);
+
+  // head to head
+  if (st.length >= 2) {
+    const names = st.map((s) => s.name);
+    const h = {};
+    for (const m of counted) {
+      for (const [a, b, side] of [[m.home_player, m.away_player, "home"], [m.away_player, m.home_player, "away"]]) {
+        const c = ((h[a] ??= {})[b] ??= {w: 0, d: 0, l: 0});
+        c[outcome(m, side).toLowerCase()]++;
+      }
+    }
+    html += `<h2>Head to head <span style="text-transform:none;letter-spacing:0;font-weight:400">· row player's W-D-L</span></h2>
+      <div class="card h2h"><table><thead><tr><th class="name"></th>${names.map((n) => `<th>${esc(n)}</th>`).join("")}</tr></thead><tbody>`;
+    for (const a of names) {
+      html += `<tr><td class="name"><b>${esc(a)}</b></td>`;
+      for (const b of names) {
+        const c = h[a]?.[b];
+        if (a === b) html += `<td class="self">·</td>`;
+        else if (!c) html += `<td class="cell" style="color:var(--muted)">–</td>`;
+        else html += `<td class="cell ${c.w > c.l ? "up" : c.w < c.l ? "down" : ""}">${c.w}-${c.d}-${c.l}</td>`;
+      }
+      html += `</tr>`;
+    }
+    html += `</tbody></table></div>`;
+  }
+
+  // results
+  html += `<h2>Results</h2><div class="card">`;
+  let lastDay = null;
+  for (const m of ms.slice(0, shown)) {
+    if (m.session_date !== lastDay && r.from !== r.to) {
+      html += `<div class="day">${esc(dayLabel(m.session_date))}</div>`;
+      lastDay = m.session_date;
+    }
+    const hw = outcome(m, "home") === "W", aw = outcome(m, "away") === "W";
+    const notes = [];
+    if (m.ended_early) notes.push(`<span class="badge quit">quit ${Math.round(m.ended_minute)}'</span>`);
+    if (shootout(m)) notes.push(`<span class="badge">pens ${m.home_pens}–${m.away_pens}</span>`);
+    else if (m.went_to_pens) notes.push(`<span class="badge">pens</span>`);
+    if (!m.home_player || !m.away_player) notes.push(`<span class="badge">player not picked · not counted</span>`);
+    html += `<div class="match">
+      <span class="t">${timeLabel(m.played_at)}</span>
+      <div class="side home ${hw ? "won" : aw ? "lost" : ""}"><b>${esc(m.home_player || "?")}</b><small>${esc(team(m, "home"))}</small></div>
+      <div class="score">${m.home_goals} – ${m.away_goals}</div>
+      <div class="side ${aw ? "won" : hw ? "lost" : ""}"><b>${esc(m.away_player || "?")}</b><small>${esc(team(m, "away"))}</small></div>
+      ${notes.length ? `<div class="notes">${notes.join("")}</div>` : ""}
+    </div>`;
+  }
+  if (ms.length > shown) html += `<button class="more" id="more">Show more (${ms.length - shown})</button>`;
+  html += `</div>`;
+
+  $("content").innerHTML = html;
+  $("more")?.addEventListener("click", () => { shown += 50; render(); });
+}
+
+// ------------------------------------------------------------- banter ---
+const joint = (names) => names.length > 2 ? `${names.slice(0, -1).join(", ")} & ${names.at(-1)}` : names.join(" & ");
+function best(entries, min = 1) {        // entries: [name, value] -> {who, value} for the top value (ties joined)
+  const ok = entries.filter(([, v]) => v >= min);
+  if (!ok.length) return null;
+  const top = Math.max(...ok.map(([, v]) => v));
+  return {who: joint(ok.filter(([, v]) => v === top).map(([n]) => n)), value: top};
+}
+const run = (res, ok) => { let b = 0, c = 0; for (const r of res) { c = ok(r) ? c + 1 : 0; b = Math.max(b, c); } return b; };
+const tail = (res, ok) => { let c = 0; for (let i = res.length - 1; i >= 0 && ok(res[i]); i--) c++; return c; };
+
+function banter(matches) {
+  const games = matches.filter(counts).slice().reverse();          // oldest first
+  if (games.length < 2) return [];
+  const per = {}, pairs = {}, quits = {}, teams = {};
+  let levelQuits = 0, thrash = null, goalfest = null;
+  const P = (n) => (per[n] ??= {res: [], gf: 0, ga: 0, cs: 0});
+  for (const m of games) {
+    const sides = [[m.home_player, m.away_player, m.home_goals, m.away_goals, team(m, "home"), "home"],
+                   [m.away_player, m.home_player, m.away_goals, m.home_goals, team(m, "away"), "away"]];
+    for (const [me, opp, gf, ga, tm, side] of sides) {
+      const r = outcome(m, side);
+      const s = P(me);
+      s.res.push(r); s.gf += gf; s.ga += ga; if (ga === 0) s.cs++;
+      const pr = (pairs[me + "\u0000" + opp] ??= {me, opp, W: 0, D: 0, L: 0});
+      pr[r]++;
+      if (tm) { const t = (teams[me + "\u0000" + tm] ??= {me, tm, p: 0, w: 0}); t.p++; if (r === "W") t.w++; }
+    }
+    if (m.ended_early) {
+      const loser = m.home_goals < m.away_goals ? m.home_player : m.away_goals < m.home_goals ? m.away_player : null;
+      if (loser) quits[loser] = (quits[loser] || 0) + 1; else levelQuits++;
+    }
+    const margin = Math.abs(m.home_goals - m.away_goals), total = m.home_goals + m.away_goals;
+    if (!thrash || margin > thrash.margin) thrash = {m, margin};
+    if (!goalfest || total > goalfest.total) goalfest = {m, total};
+  }
+  const names = Object.keys(per), E = (f) => names.map((n) => [n, f(per[n])]);
+  const W = (r) => r === "W", L = (r) => r === "L", U = (r) => r !== "L";
+  const cards = [];
+  const add = (c) => c && cards.push(c);
+
+  const emo = (e, n) => " " + e.repeat(Math.min(n, 5));
+  let x = best(E((s) => tail(s.res, W)), 2);
+  add(x && {icon: "🔥", title: "Tengah Panas Weh", who: x.who, stat: x.value, unit: "menang terkini",
+            detail: "Kemain padu, sape berani?", tone: "hot"});
+  x = best(E((s) => tail(s.res, L)), 2);
+  add(x && {icon: "🥶", title: "Sejuk Beku", who: x.who, stat: x.value, unit: "kalah terkini",
+            detail: "Pergi minum teh tarik dulu.", tone: "cold"});
+  x = best(E((s) => run(s.res, W)), 2);
+  add(x && {icon: "👑", title: "Raja Kampung", who: x.who, stat: x.value, unit: "menang berturut",
+            detail: "Semua kena cium kaki.", tone: "hot"});
+  x = best(E((s) => run(s.res, L)), 2);
+  add(x && {icon: "💩", title: "Lumur Taik", who: x.who + emo("💩", Math.min(x.value, 3)), stat: x.value, unit: "kalah berturut",
+            detail: "Hampeh, bau sampai sini.", tone: "cold"});
+  x = best(E((s) => run(s.res, U)), 3);
+  add(x && {icon: "🧿", title: "Pakai Tangkal Bomoh", who: x.who, stat: x.value, unit: "game tak kalah",
+            detail: "Konfem pakai ilmu."});
+  x = best(Object.entries(quits), 1);
+  add(x && {icon: "🏳️", title: "Koyak Cabut Lari", who: x.who + " 🤡", stat: x.value, unit: "kali quit",
+            detail: "Koyak ke bang? Rilek la." + (levelQuits ? ` (+${levelQuits} quit masa seri)` : ""), tone: "cold"});
+
+  const nem = Object.values(pairs).filter((p) => p.W >= 2 && p.W > p.L)
+    .sort((a, b) => (b.W - b.L) - (a.W - a.L) || b.W - a.W)[0];
+  add(nem && {icon: "🐔", title: "Bapak Ayam & Anak Ikan", who: `${nem.me} ⛓️ ${nem.opp}`,
+              stat: `${nem.W}-${nem.D}-${nem.L}`, unit: "M-S-K", detail: `${nem.opp} anak ikan dia.`});
+
+  if (thrash && thrash.margin >= 3) {
+    const m = thrash.m, hw = m.home_goals > m.away_goals;
+    const [wn, ln, wg, lg] = hw ? [m.home_player, m.away_player, m.home_goals, m.away_goals]
+                                : [m.away_player, m.home_player, m.away_goals, m.home_goals];
+    add({icon: "⚰️", title: "Kena Belasah Teruk", who: ln, stat: `${lg}–${wg}`, unit: `vs ${wn}`,
+         detail: `${dayLabel(m.session_date)} · maruah tercicir.`, tone: "cold"});
+  }
+  if (goalfest && goalfest.total >= 6) {
+    const m = goalfest.m;
+    add({icon: "🩸", title: "Kenduri Arwah", who: `${m.home_player} v ${m.away_player}`,
+         stat: `${m.home_goals}–${m.away_goals}`, unit: `${goalfest.total} gol`,
+         detail: `${dayLabel(m.session_date)} · defend haprak.`});
+  }
+  const per2 = names.filter((n) => per[n].res.length >= 3);
+  const rate = (f) => per2.map((n) => [n, Math.round(f(per[n]) / per[n].res.length * 10) / 10]);
+  x = best(rate((s) => s.gf), 0.1);
+  add(x && {icon: "🎰", title: "Mesin Cetak Gol", who: x.who, stat: x.value.toFixed(1), unit: "gol / game",
+            detail: "Defend korang tauhu.", tone: "hot"});
+  x = best(rate((s) => s.ga), 0.1);
+  add(x && {icon: "🚽", title: "Gol Lubang Jamban", who: x.who, stat: x.value.toFixed(1), unit: "bolos / game",
+            detail: "Tong sampah pun lagi power.", tone: "cold"});
+  x = best(E((s) => s.cs), 2);
+  add(x && {icon: "🧱", title: "Tembok Batu", who: x.who, stat: x.value, unit: "clean sheet",
+            detail: "Takkan lepas punya."});
+  x = best(E((s) => s.res.filter((r) => r === "D").length), 3);
+  add(x && {icon: "🤝", title: "Raja Seri", who: x.who, stat: x.value, unit: "seri",
+            detail: "Main selamat, penakut."});
+  const loyal = Object.values(teams).sort((a, b) => b.p - a.p)[0];
+  add(loyal && loyal.p >= 4 && {icon: "💍", title: "Setia Sampai Mampus", who: loyal.me, stat: `${loyal.p}×`, unit: loyal.tm,
+                                detail: "Tak reti tukar team ke?"});
+  const killer = Object.values(teams).filter((t) => t.p >= 3).sort((a, b) => b.w / b.p - a.w / a.p || b.p - a.p)[0];
+  add(killer && killer.w > 0 && {icon: "🎯", title: "Kaki Pilih Team", who: `${killer.me} + ${killer.tm}`,
+                                 stat: `${Math.round(killer.w / killer.p * 100)}%`, unit: `menang, ${killer.p} game`,
+                                 detail: "Team je power, skill takde."});
+  return cards;
+}
+
+// ------------------------------------------------------------ players ---
+async function rpc(fn, body) {
+  const r = await fetch(`${API}/rest/v1/rpc/${fn}`, {method: "POST",
+    headers: {...authHeaders(), "Content-Type": "application/json"}, body: JSON.stringify(body)});
+  const data = await r.json().catch(() => null);
+  if (!r.ok) throw new Error(r.status === 403 || data?.code === "28P01" ? "Wrong PIN." : data?.message || `HTTP ${r.status}`);
+  return data;
+}
+const hue = (name) => [...name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
+const say = (id, text, tone = "") => { const el = $(id); el.className = "msg " + tone; el.textContent = text; };
+
+function armed(btn, label, action) {     // tap once to arm, again within 4 s to do it
+  if (!btn.classList.contains("armed")) {
+    btn.dataset.label = btn.textContent;
+    btn.classList.add("armed");
+    btn.textContent = label;
+    btn._t = setTimeout(() => { btn.classList.remove("armed"); btn.textContent = btn.dataset.label; }, 4000);
+    return;
+  }
+  clearTimeout(btn._t);
+  btn.classList.remove("armed");
+  btn.textContent = btn.dataset.label;
+  action();
+}
+
+function teamKeys() {                   // one key per club, whether a match saved its code, name or both
+  const codeOf = {}, names = {};
+  const code = (m, side) => { const c = m[side + "_code"]; return c && c !== "?" ? c.toUpperCase() : ""; };
+  for (const m of all) for (const side of ["home", "away"]) {
+    const n = m[side + "_team"];
+    if (n && code(m, side)) codeOf[n.toLowerCase()] = code(m, side);
+  }
+  const key = (m, side) => {
+    const n = m[side + "_team"];
+    return code(m, side) || (n && codeOf[n.toLowerCase()]) || n || "";
+  };
+  for (const m of all) for (const side of ["home", "away"]) {
+    const k = key(m, side), n = m[side + "_team"];
+    if (k && n) ((names[k] ??= {})[n] = (names[k][n] || 0) + 1);
+  }
+  const label = (k) => Object.entries(names[k] || {}).sort((a, b) => b[1] - a[1])[0]?.[0] || k;
+  return {key, label};
+}
+
+function renderPlayers() {
+  const list = $("players-list");
+  const rec = {};
+  const club = teamKeys();
+  for (const m of all) {
+    if (!counts(m)) continue;
+    for (const [me, tm, side] of [[m.home_player, club.key(m, "home"), "home"],
+                                  [m.away_player, club.key(m, "away"), "away"]]) {
+      const k = outcome(m, side).toLowerCase();
+      const s = (rec[me] ??= {p: 0, w: 0, d: 0, l: 0, teams: {}});
+      s.p++; s[k]++;
+      if (!tm) continue;                 // team never recorded: counts in the total only
+      const t = (s.teams[tm] ??= {p: 0, w: 0, d: 0, l: 0});
+      t.p++; t[k]++;
+    }
+  }
+  const listed = new Map((players || []).map((p) => [p.name.toLowerCase(), p]));
+  const rows = [...(players || []).map((p) => ({name: p.name, added: p.added_at, listed: true})),
+                ...Object.keys(rec).filter((n) => !listed.has(n.toLowerCase())).map((n) => ({name: n, listed: false}))]
+    .sort((a, b) => (rec[b.name]?.p || 0) - (rec[a.name]?.p || 0) || a.name.localeCompare(b.name));
+  if (players === null && !rows.length) {
+    list.innerHTML = `<li class="prow"><span class="sub">Player list not available yet (run supabase/schema.sql).</span></li>`;
+    return;
+  }
+  if (!rows.length) {
+    list.innerHTML = `<li class="prow"><span class="sub">No players yet${editing ? "" : ": tap Manage to add some"}.</span></li>`;
+    return;
+  }
+  list.innerHTML = rows.map((p) => {
+    const s = rec[p.name];
+    const bits = [s ? `${s.p} match${s.p === 1 ? "" : "es"} · ${s.w}W ${s.d}D ${s.l}L` : "no matches yet"];
+    if (p.added) bits.push(`added ${shortDay(isoLocal(new Date(p.added)))}`);
+    const av = `<span class="av" style="background:hsl(${hue(p.name)} 45% 42%)">${esc(p.name.trim()[0]?.toUpperCase() || "?")}</span>`;
+    if (editing && renaming === p.name) {
+      return `<li class="prow">${av}<form class="ren" data-from="${esc(p.name)}" autocomplete="off">
+        <input type="text" maxlength="30" value="${esc(p.name)}" aria-label="New name for ${esc(p.name)}" required>
+        <button class="btn sm">Save</button><button class="btn ghost sm" type="button" data-cancel="1">Cancel</button></form></li>`;
+    }
+    const action = !editing ? "" : `<span class="pact">
+      <button class="btn ghost sm" data-ren="${esc(p.name)}">Rename</button>` + (p.listed
+      ? `<button class="btn red sm" data-rm="${esc(p.name)}">Remove</button>`
+      : `<button class="btn ghost sm" data-add="${esc(p.name)}">Add to list</button>`) + `</span>`;
+    return `<li class="prow ${p.listed ? "" : "extra"}">
+      <span class="av" style="background:hsl(${hue(p.name)} 45% 42%)">${esc(p.name.trim()[0]?.toUpperCase() || "?")}</span>
+      <div class="pinfo"><b>${esc(p.name)}${p.listed || players === null ? "" : `<span class="tag" title="Played, but not in the shared player list">not in list</span>`}</b>
+        <small>${esc(bits.join(" · "))}</small>${s ? `<div class="teams">${Object.entries(s.teams)
+          .sort((a, b) => b[1].p - a[1].p || b[1].w - a[1].w || a[0].localeCompare(b[0]))
+          .map(([tm, t]) => `<span class="tchip ${t.w > t.l ? "up" : t.w < t.l ? "down" : ""}" title="${esc(club.label(tm))}: ${t.p} played">`
+            + `<b>${esc(club.label(tm))}</b>${t.w}W ${t.d}D ${t.l}L</span>`).join("")}</div>` : ""}</div>${action}</li>`;
+  }).join("");
+}
+
+function showTab() {
+  for (const b of document.querySelectorAll(".tabs button")) b.setAttribute("aria-selected", String(b.dataset.tab === tab));
+  $("filter").hidden = !["standings", "awards"].includes(tab);
+  $("content").hidden = tab !== "standings";
+  $("live-content").hidden = tab !== "live";
+  $("banter-content").hidden = tab !== "awards";
+  $("players-sec").hidden = tab !== "players";
+  $("lock").hidden = editing || !(tab === "delete" || (tab === "players" && lockAsked));
+  $("danger-zone").hidden = !(tab === "delete" && editing);
+  $("unlock-cancel").hidden = tab === "delete";
+  $("lock-text").textContent = tab === "delete" ? "Enter the group PIN to delete matches."
+                                                : "Enter the group PIN to add or remove players.";
+  renderDanger();
+}
+
+async function tryRemembered() {         // unlock silently with a PIN saved on this device
+  if (!editing && pin && await rpc("check_pin", {pin}).catch(() => false)) { setEditing(true); return true; }
+  return false;
+}
+
+function setEditing(on) {
+  editing = on;
+  renaming = null;
+  if (!on) lockAsked = false;
+  $("adder").hidden = !on;
+  $("manage-btn").textContent = on ? "🔓 Lock" : "🔒 Manage";
+  showTab();
+  renderPlayers();
+  if (on && tab === "players") $("new-name").focus();
+}
+
+document.querySelector(".tabs").addEventListener("click", async (e) => {
+  const b = e.target.closest("button");
+  if (!b || b.dataset.tab === tab) return;
+  tab = b.dataset.tab;
+  writeHash();
+  showTab();
+  if (tab === "live") fetchLive();
+  window.scrollTo({top: 0});
+  if (tab === "delete" && !editing && !(await tryRemembered())) $("pin").focus();
+});
+
+$("manage-btn").addEventListener("click", async () => {
+  if (editing) return setEditing(false);
+  if (await tryRemembered()) return;
+  lockAsked = true;
+  showTab();
+  say("unlock-msg", "");
+  $("pin").focus();
+});
+$("relock-btn").addEventListener("click", () => setEditing(false));
+$("unlock-cancel").addEventListener("click", () => { lockAsked = false; showTab(); });
+$("unlock-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const v = $("pin").value.trim();
+  say("unlock-msg", "Checking…");
+  try {
+    if (!(await rpc("check_pin", {pin: v}))) return say("unlock-msg", "Wrong PIN.", "bad");
+    pin = v;
+    localStorage.removeItem("fifa-pin"); sessionStorage.removeItem("fifa-pin");
+    ($("remember").checked ? localStorage : sessionStorage).setItem("fifa-pin", v);
+    $("pin").value = "";
+    setEditing(true);
+  } catch (err) {
+    say("unlock-msg", err.message, "bad");
+  }
+});
+
+async function addPlayer(name) {
+  say("players-msg", `Adding ${name}…`);
+  try {
+    const row = await rpc("add_player", {player_name: name, pin});
+    say("players-msg", `Added ${row.name}. It reaches the tracker's dropdowns within 5 minutes.`, "good");
+    await load();
+  } catch (err) { say("players-msg", err.message, "bad"); }
+}
+$("add-form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const name = $("new-name").value.trim();
+  if (!name) return;
+  if ((players || []).some((p) => p.name.toLowerCase() === name.toLowerCase()))
+    return say("players-msg", `${name} is already in the list.`, "bad");
+  $("new-name").value = "";
+  addPlayer(name);
+});
+function startRename(name) {
+  renaming = name;
+  renderPlayers();
+  const input = document.querySelector(".ren input");
+  input?.focus();
+  input?.select();
+}
+async function renamePlayer(from, to) {
+  say("players-msg", `Renaming ${from}…`);
+  try {
+    const n = await rpc("rename_player", {from_name: from, to_name: to, pin});
+    renaming = null;
+    say("players-msg", `${from} is now ${to}` + (n ? ` (${n} match${n === 1 ? "" : "es"} updated)` : "")
+        + ". The tracker picks it up within 5 minutes.", "good");
+    await load();
+  } catch (err) { say("players-msg", err.message, "bad"); }
+}
+$("players-list").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const form = e.target, from = form.dataset.from;
+  const to = form.querySelector("input").value.trim().replace(/\s+/g, " ");
+  if (!to || to === from) { renaming = null; return renderPlayers(); }
+  const other = (players || []).find((p) => p.name.toLowerCase() === to.toLowerCase()
+                                          && p.name.toLowerCase() !== from.toLowerCase());
+  if (other) {
+    const btn = form.querySelector("button:not([type=button])");
+    return armed(btn, `Merge into ${other.name}?`, () => renamePlayer(from, other.name));
+  }
+  renamePlayer(from, to);
+});
+$("players-list").addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && renaming) { renaming = null; renderPlayers(); }
+});
+$("players-list").addEventListener("click", (e) => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  if (b.dataset.cancel) { renaming = null; return renderPlayers(); }
+  if (b.dataset.ren) return startRename(b.dataset.ren);
+  if (b.dataset.add) return addPlayer(b.dataset.add);
+  const name = b.dataset.rm;
+  if (name) armed(b, "Tap to confirm", async () => {
+    say("players-msg", `Removing ${name}…`);
+    try {
+      await rpc("remove_player", {player_name: name, pin});
+      say("players-msg", `Removed ${name}. Their past matches stay in the standings.`, "good");
+      await load();
+    } catch (err) { say("players-msg", err.message, "bad"); }
+  });
+});
+
+// --------------------------------------------------------- delete data ---
+function delSpec() {                     // {from_date, to_date, ok, cmd}
+  const kind = document.querySelector("input[name=del]:checked").value;
+  if (kind === "all") return {from_date: null, to_date: null, ok: true, cmd: "--all", what: "every match"};
+  if (kind === "before") {
+    const d = $("del-before").value;
+    return {from_date: null, to_date: d ? addDays(d, -1) : null, ok: !!d, cmd: `--before ${d || "YYYY-MM-DD"}`,
+            what: d ? `every match before ${dayLabel(d)}` : ""};
+  }
+  const a = $("del-from").value, b = $("del-to").value;
+  return {from_date: a || null, to_date: b || null, ok: !!(a && b && a <= b),
+          cmd: `--from ${a || "YYYY-MM-DD"} --to ${b || "YYYY-MM-DD"}`, what: a && b ? `matches from ${span(a, b)}` : ""};
+}
+function renderDanger() {
+  if ($("danger-zone").hidden) return;
+  const kind = document.querySelector("input[name=del]:checked").value;
+  $("del-before-wrap").hidden = kind !== "before";
+  $("del-range-wrap").hidden = kind !== "range";
+  const sp = delSpec();
+  const n = sp.ok ? all.filter((m) => inRange(m, {from: sp.from_date, to: sp.to_date})).length : 0;
+  $("del-sum").innerHTML = !sp.ok ? "Pick the date(s) first."
+    : n ? `This deletes <b>${n} match${n === 1 ? "" : "es"}</b> (${esc(sp.what)}) from the standings.`
+    : "No matches in that period.";
+  $("del-btn").disabled = !sp.ok || !n;
+  $("del-btn").textContent = n ? `Delete ${n} match${n === 1 ? "" : "es"}` : "Delete";
+  $("del-cmd").textContent = `.\\.venv\\Scripts\\python -m tools.clear_matches ${sp.cmd}`;
+}
+document.querySelectorAll("input[name=del], #del-before, #del-from, #del-to")
+  .forEach((el) => el.addEventListener("input", renderDanger));
+$("del-btn").addEventListener("click", (e) => {
+  const sp = delSpec();
+  armed(e.currentTarget, "Tap again: this can't be undone", async () => {
+    say("del-msg", "Deleting…");
+    try {
+      const n = await rpc("delete_matches", {pin, from_date: sp.from_date, to_date: sp.to_date});
+      say("del-msg", `Deleted ${n} match${n === 1 ? "" : "es"}.`, "good");
+      await load();
+    } catch (err) { say("del-msg", err.message, "bad"); }
+  });
+});
+
+// --------------------------------------------------------------- live ---
+const ago = (iso) => (Date.now() - new Date(iso).getTime()) / 1000;
+const agoLabel = (s) => s < 10 ? "just now" : s < 60 ? `${Math.round(s)}s ago` : s < 3600 ? `${Math.round(s / 60)} min ago`
+  : `${Math.round(s / 3600)} h ago`;
+const isLive = () => live?.status === "playing" && ago(live.updated_at) < STALE_S;
+
+async function fetchLive() {
+  if (!API || !KEY) return;
+  const before = live;
+  try {
+    const r = await fetch(`${API}/rest/v1/live?select=*&id=eq.now`, {headers: authHeaders()});
+    if (!r.ok) throw new Error(r.status === 404 ? "Live isn't set up yet: run supabase/schema.sql again." : `HTTP ${r.status}`);
+    live = (await r.json())[0] || null;
+    liveErr = "";
+  } catch (e) {
+    liveErr = e.message;
+  }
+  // a match just finished (or a new one started): refresh the table and awards too
+  if (before && live && (before.match_id !== live.match_id || before.status !== live.status) && live.status !== "playing") load();
+  $("live-dot").hidden = !isLive();
+  if (!hashGiven && isLive() && tab === "standings") {     // first visit during a match: show it
+    hashGiven = true;
+    tab = "live";
+    showTab();
+  }
+  renderLive();
+}
+
+function liveSide(name, code, team, lead) {
+  const sub = team || (code && code !== "?" ? code : "");
+  return `<div class="lside ${name ? (lead ? "lead" : "") : "nobody"}"><b>${esc(name || "not picked yet")}</b>
+    <small>${esc(sub)}</small></div>`;
+}
+
+function renderLive() {
+  if (tab !== "live") return;
+  const el = $("live-content");
+  if (!live && liveErr) { el.innerHTML = `<div class="error" style="margin-top:18px">${esc(liveErr)}</div>`; return; }
+  const L = live;
+  if (!L || L.status === "idle" || !L.match_id) {
+    el.innerHTML = `<div class="livecard"><span class="lstatus off">Nothing on</span>
+      <p class="sub" style="margin:14px 0 4px">No match being played right now.</p>
+      <p class="lfoot">This updates by itself when someone kicks off.</p></div>`;
+    return;
+  }
+  const age = ago(L.updated_at), stale = L.status === "playing" && age >= STALE_S;
+  const min = Math.floor(L.minute || 0);
+  const clock = L.went_to_pens ? "Penalties" : min > 90 ? `ET ${min}'` : `${min}'`;
+  const badge = L.status === "ended" ? `<span class="lstatus ft">Full time</span>`
+    : stale ? `<span class="lstatus off">Signal lost · ${clock}</span>`
+    : L.paused ? `<span class="lstatus off">Paused · ${clock}</span>`
+    : `<span class="lstatus"><i class="pulse"></i>Live · ${clock}</span>`;
+  const hg = L.home_goals, ag = L.away_goals;
+  const foot = stale ? `<p class="lfoot warn">No update from the tracker for ${agoLabel(age).replace(" ago", "")}. Is it still running?</p>`
+    : `<p class="lfoot">${L.started_at ? `Kicked off ${timeLabel(L.started_at)} · ` : ""}updated ${agoLabel(age)}</p>`;
+  let html = `<div class="livecard">${badge}
+    <div class="lrow">${liveSide(L.home_player, L.home_code, L.home_team, outcome(L, "home") === "W")}
+      <div class="lscore">${hg} – ${ag}${L.home_pens != null && L.away_pens != null
+        ? `<div class="lpens">pens ${L.home_pens} – ${L.away_pens}</div>` : ""}</div>${liveSide(L.away_player, L.away_code, L.away_team, outcome(L, "away") === "W")}</div>${foot}</div>`;
+
+  // their record against each other before this match
+  const a = L.home_player, b = L.away_player;
+  if (a && b) {
+    const r = {w: 0, d: 0, l: 0};
+    for (const m of all) {
+      if (m.id === L.match_id || !counts(m)) continue;
+      const side = m.home_player === a && m.away_player === b ? "home"
+        : m.home_player === b && m.away_player === a ? "away" : null;
+      if (side) r[outcome(m, side).toLowerCase()]++;
+    }
+    html += `<div class="lh2h"><span>Head to head before this match</span>
+      <b>${r.w + r.d + r.l ? `${esc(a)} ${r.w} · ${r.d} · ${r.l} ${esc(b)}` : "First time these two meet"}</b></div>`;
+  }
+  el.innerHTML = html;
+}
+
+setInterval(() => { if (!document.hidden && tab === "live") fetchLive(); }, LIVE_POLL_MS);
+
+readHash();
+showTab();
+if (tab === "delete") tryRemembered();
+load();
+setInterval(() => { if (!document.hidden) load(); }, REFRESH_MS);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) load(); });
+</script>
+</body>
+</html>

@@ -1,0 +1,19 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# This PC only: matches database, logs, debug snapshots, player cache
+data/
+*.db
+*.log
+
+# Holds the Supabase SECRET key: never commit
+config.yaml
+
+# Testing: kept on the dev PC only (tests, sample screenshots, local stand-ins)
+tests/
+samples/
+tools/fake_supabase.py
+tools/replay_test.py
