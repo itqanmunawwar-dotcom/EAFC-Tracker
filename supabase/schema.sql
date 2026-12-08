@@ -125,11 +125,13 @@ create schema if not exists private;                 -- not exposed through the 
 revoke all on schema private from anon, authenticated;
 create table if not exists private.settings (key text primary key, value text not null);
 
--- >>> CHANGE 1234 to your group's PIN (longer is safer). Re-run just this
---     statement to change it later.
+-- >>> CHANGE 1234 to your group's PIN (longer is safer) before the first run.
+--     Running this file again keeps the PIN you already have. To change it later, run:
+--       update private.settings set value = extensions.crypt('NEW PIN', extensions.gen_salt('bf'))
+--        where key = 'admin_pin';
 insert into private.settings (key, value)
 values ('admin_pin', extensions.crypt('1234', extensions.gen_salt('bf')))
-on conflict (key) do update set value = excluded.value;
+on conflict (key) do nothing;
 
 create or replace function private.require_pin(pin text)
 returns void

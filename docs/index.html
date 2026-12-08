@@ -319,6 +319,33 @@
   .who { display: flex; align-items: center; gap: 10px; min-width: 0; }
   .who small { max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
   @media (max-width: 560px) { .who { gap: 8px; } .who small { max-width: 92px; } }
+  .avw { position: relative; display: inline-block; flex: none; }
+  .avw.lg { display: block; width: 64px; margin: 0 auto; }
+  .avw .clown { position: absolute; right: -6px; top: -8px; z-index: 2; font-size: 16px; line-height: 1;
+                transform: rotate(14deg); filter: drop-shadow(0 1px 2px rgba(0,0,0,.45)); }
+  .avw.lg .clown { font-size: 30px; right: -10px; top: -12px; }
+  .badut { margin-top: 18px; }
+  .roast { grid-column: 1 / -1; text-align: center; color: var(--muted); font-size: 12.5px; font-style: italic;
+           overflow-wrap: anywhere; }
+  .wall { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 16px; }
+  .frame { margin: 0; padding: 16px 10px 12px; text-align: center; border: 9px solid #b98a2c; border-radius: 4px;
+           border-color: #e3bd62 #b98a2c #8a6218 #c99a3c; background: linear-gradient(#fffaf0, #f1e4c8); color: #3a2a0c;
+           box-shadow: var(--shadow), inset 0 2px 8px rgba(60,40,0,.4); min-width: 0; overflow-wrap: anywhere; }
+  .frame .av { filter: grayscale(.8); }
+  .frame strong { display: block; font-size: 30px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+  .frame em { display: block; margin: 8px 0 2px; font-size: 13px; }
+  .frame small { display: block; font-size: 12px; color: #6b5326; }
+  #cheer { position: fixed; inset: 0; z-index: 10; pointer-events: none; overflow: hidden; }
+  #cheer .shout { position: absolute; left: 50%; top: 32%; transform: translate(-50%, -50%); max-width: 90vw;
+                  padding: 14px 28px; border-radius: 24px; text-align: center; color: #fff; background: var(--gel-green);
+                  font-size: 32px; font-weight: 800; line-height: 1.15; text-shadow: 0 2px 3px rgba(0,60,0,.6);
+                  box-shadow: inset 0 1px 0 rgba(255,255,255,.8), 0 10px 40px rgba(0,60,20,.5);
+                  animation: shout .45s cubic-bezier(.2,1.6,.4,1); overflow-wrap: anywhere; }
+  #cheer .bit { position: absolute; top: -20px; width: 9px; height: 15px; border-radius: 2px;
+                animation: fall linear forwards; }
+  @keyframes shout { from { transform: translate(-50%, -50%) scale(.3); opacity: 0; } }
+  @keyframes fall { to { transform: translate(var(--dx), 110vh) rotate(var(--spin)); } }
+  @media (prefers-reduced-motion: reduce) { #cheer .shout { animation: none; } #cheer .bit { display: none; } }
   .pinfo .fav { display: block; margin-top: 2px; color: var(--fg); }
   .tag { color: #b77f00; border-color: rgba(217,154,0,.5); }
   code.cmd { background: #f3f9fd; border-color: #b7d8ef; color: #0b2f4e; }
@@ -493,13 +520,17 @@
   <footer>Recorded automatically from the scoreboard · 3 pts win, 1 draw · matches with no player picked don't count ·
     a rage quit is blamed on whoever was losing when the match was abandoned</footer>
 </main>
+<div id="cheer" role="status"></div>
 <script src="config.js"></script>
 <script>
 "use strict";
 const cfg = window.FIFA_CONFIG || {};
 const qs = new URLSearchParams(location.search);
-const API = (qs.get("api") || cfg.url || "").trim().replace(/\/+$/, "").replace(/\/rest\/v1$/, "");  // with or without /rest/v1
-const KEY = qs.get("key") || cfg.key || "";
+// ?api= and ?key= are for testing on your own PC only: on the real site, a link could otherwise
+// point the page at someone else's server and send them the saved PIN.
+const TESTING = ["localhost", "127.0.0.1"].includes(location.hostname);
+const API = (TESTING && qs.get("api") || cfg.url || "").trim().replace(/\/+$/, "").replace(/\/rest\/v1$/, "");  // with or without /rest/v1
+const KEY = TESTING && qs.get("key") || cfg.key || "";
 const REFRESH_MS = 60_000;
 
 let all = [];            // every match, newest first
@@ -558,6 +589,7 @@ async function load() {
     const r = await fetch(`${API}/rest/v1/matches?select=*&deleted=eq.false&order=played_at.desc&limit=5000`, {headers});
     if (!r.ok) throw new Error(`HTTP ${r.status}: ${(await r.text()).slice(0, 200)}`);
     all = await r.json();
+    badut = findBadut();
     players = await playersReq;
     $("status").textContent = `Updated ${timeLabel(new Date().toISOString())}`;
     fillFilter();
@@ -683,9 +715,13 @@ function render() {
   html += `<h2>${esc(r.label)}</h2>`;
   if (!ms.length) {
     const empty = html + `<div class="empty">${all.length ? "No matches in this period." : "No matches yet."}</div>`;
-    $("content").innerHTML = $("banter-content").innerHTML = empty;
+    $("content").innerHTML = empty;
+    $("banter-content").innerHTML = empty + wallOfShame();
     return;
   }
+
+  if (badut.names.length) html += `<div class="lh2h badut"><b>🤡 Badut ${esc(dayLabel(badut.day))}: ${esc(joint(badut.names))}</b>
+    <span>Pegang gelaran sampai sesi depan. Belanja teh tarik!</span></div>`;
 
   // standings
   if (st.length) {
@@ -714,7 +750,7 @@ function render() {
       <div class="bmain"><b title="${esc(c.who)}">${esc(c.who)}</b>
         <span class="num"><strong>${esc(c.stat)}</strong><em>${esc(c.unit)}</em></span></div>
       <small>${esc(c.detail)}</small></div>`).join("")}</div>`
-    : `<div class="empty">Belum cukup game nak membahan. Mai main lagi, jangan lembik!</div>`);
+    : `<div class="empty">Belum cukup game nak membahan. Mai main lagi, jangan lembik!</div>`) + wallOfShame();
 
   // head to head
   if (st.length >= 2) {
@@ -761,6 +797,7 @@ function render() {
       <div class="score">${m.home_goals} – ${m.away_goals}</div>
       <div class="side ${aw ? "won" : hw ? "lost" : ""}"><b>${esc(m.away_player || "?")}</b><small>${esc(team(m, "away"))}</small></div>
       ${notes.length ? `<div class="notes">${notes.join("")}</div>` : ""}
+      ${counts(m) ? `<div class="roast">${esc(roast(m))}</div>` : ""}
     </div>`;
   }
   if (ms.length > shown) html += `<button class="more" id="more">Show more (${ms.length - shown})</button>`;
@@ -902,8 +939,65 @@ function photo(name) {
 }
 function avatar(name, size = "") {
   const url = photo(name);
-  return `<span class="av ${size}" style="background:hsl(${hue(name)} 45% 42%)" aria-hidden="true">${esc(name.trim()[0]?.toUpperCase() || "?")}`
+  const av = `<span class="av ${size}" style="background:hsl(${hue(name)} 45% 42%)" aria-hidden="true">${esc(name.trim()[0]?.toUpperCase() || "?")}`
     + `${url ? `<img src="${esc(url)}" alt="">` : ""}</span>`;
+  return badut.names.includes(name)
+    ? `<span class="avw ${size}">${av}<span class="clown" role="img" aria-label="Badut" title="Badut malam ni">🤡</span></span>` : av;
+}
+
+// Badut: whoever did worst in the latest session that has at least 3 counted matches, so they
+// keep it until the next session gets going. Worst = fewest points per game (then goal difference
+// per game) among players with 2+ games, so turning up late doesn't make you the clown.
+let badut = {names: [], day: ""};
+function findBadut() {
+  for (const day of [...new Set(all.map((m) => m.session_date))].sort().reverse()) {
+    const ms = all.filter((m) => m.session_date === day && counts(m));
+    if (ms.length < 3) continue;
+    const st = table(ms).filter((s) => s.p >= 2);
+    if (st.length < 2) continue;
+    const cmp = (a, b) => a.pts / a.p - b.pts / b.p || a.gd / a.p - b.gd / b.p;
+    st.sort(cmp);
+    const names = st.filter((s) => cmp(s, st[0]) === 0).map((s) => s.name);
+    return {names: names.length === st.length ? [] : names, day};   // everyone level: nobody's the clown
+  }
+  return {names: [], day: ""};
+}
+
+// -------------------------------------------------- commentary & wall ---
+const ROASTS = {                         // W = winner, L = loser
+  quit:     ["L tekan quit laju lagi dari counter attack W.", "Internet lag ke hati yang lag, L?", "L dah balik. Makan pun belum habis."],
+  quitdraw: ["Seri pun nak lari. Pelik betul.", "Game tak habis, gaduh je yang habis."],
+  pens:     ["Penalti pun kalah. L, pergi urut kaki.", "W menang penalti, terus rasa macam juara dunia.", "L sepak penalti macam sepak selipar."],
+  bore:     ["0–0. Baik tengok cat kering.", "Takde gol, takde maruah, dua-dua balik tidur."],
+  draw:     ["Seri. Dua-dua takut kalah.", "Dua-dua sama hampeh, adil la tu.", "Seri lagi? Kahwin je la korang."],
+  huge:     ["L, ni bola ke tadika?", "W main bola, L main masak-masak.", "Baik tidur je, L.", "Tolong telefon mak L, anak dia kena buli."],
+  big:      ["Defend L macam pintu kedai mamak, 24 jam buka.", "W tak berpeluh pun.", "L, controller tu on tak?"],
+  crazy:    ["Dua-dua defend pakai tauhu.", "Keeper dua-dua cuti sakit malam ni.", "L sumbat banyak gol pun kalah. Kesian."],
+  close:    ["Nyaris je, L. Nyaris tak masuk table pun.", "W menang tipis, sembang tebal.", "L mesti salahkan controller."],
+  normal:   ["L kata dia tak panas lagi.", "W okay la, L memang macam tu.", "L: 'kejap, rematch.'"],
+};
+function winLose(m) {                    // {W, L} names, or null when level
+  const r = outcome(m, "home");
+  return r === "D" ? null : r === "W" ? {W: m.home_player, L: m.away_player} : {W: m.away_player, L: m.home_player};
+}
+function roast(m) {                      // one line per match; the same match always gets the same line
+  if (!counts(m)) return "";
+  const wl = winLose(m), gap = Math.abs(m.home_goals - m.away_goals), total = m.home_goals + m.away_goals;
+  const kind = m.ended_early ? (gap ? "quit" : "quitdraw") : !wl ? (total ? "draw" : "bore") : !gap ? "pens"
+    : gap >= 5 ? "huge" : gap >= 3 ? "big" : total >= 7 ? "crazy" : gap === 1 ? "close" : "normal";
+  const lines = ROASTS[kind], line = lines[hue(String(m.id)) % lines.length];
+  return line.replace(/\b[WL]\b/g, (x) => wl?.[x] ?? x);
+}
+const FRAMES = ["Air Mata di Padang", "Potret Seorang Mangsa", "Senja Kala Defend", "Jeritan Keeper", "Maruah, Cat Minyak", "Keluarga Kecewa"];
+function wallOfShame() {                 // the worst defeats ever, whatever the period filter says
+  const worst = all.filter((m) => counts(m) && Math.abs(m.home_goals - m.away_goals) >= 3)
+    .sort((a, b) => Math.abs(b.home_goals - b.away_goals) - Math.abs(a.home_goals - a.away_goals)
+      || (b.home_goals + b.away_goals) - (a.home_goals + a.away_goals)).slice(0, FRAMES.length);
+  return `<h2>🖼️ Dinding Malu · sepanjang zaman</h2>` + (worst.length ? `<div class="wall">${worst.map((m, i) => {
+    const {W, L} = winLose(m), lo = Math.min(m.home_goals, m.away_goals), hi = Math.max(m.home_goals, m.away_goals);
+    return `<figure class="frame">${avatar(L, "lg")}<b>${esc(L)}</b><strong>${lo}–${hi}</strong>
+      <figcaption><em>“${FRAMES[i]}”</em><small>Karya ${esc(W)} · ${esc(shortDay(m.session_date))}${m.ended_early ? " · cabut lari" : ""}</small></figcaption></figure>`;
+  }).join("")}</div>` : `<div class="empty">Dinding masih kosong. Siapa nak jadi yang pertama?</div>`);
 }
 function favourites() {                  // player -> {team, p}: the team they've used most, all time
   const club = teamKeys(), used = {};
@@ -1192,13 +1286,35 @@ const agoLabel = (s) => s < 10 ? "just now" : s < 60 ? `${Math.round(s)}s ago` :
   : `${Math.round(s / 3600)} h ago`;
 const isLive = () => live?.status === "playing" && ago(live.updated_at) < STALE_S;
 
+let cheered = "";                        // the last goal celebrated, so it never shows twice
+let cheerTimer = 0;
+function cheerIfGoal(prev, now) {
+  if (tab !== "live" || !prev || now?.status !== "playing" || prev.match_id !== now.match_id || ago(now.updated_at) >= STALE_S) return;
+  const h = now.home_goals > prev.home_goals, a = now.away_goals > prev.away_goals;
+  const key = `${now.match_id} ${now.home_goals}-${now.away_goals}`;
+  if (!(h || a) || key === cheered) return;
+  cheered = key;
+  const side = h && a ? "" : h ? "home" : "away";
+  cheer(side && (now[side + "_player"] || team(now, side)));
+}
+function cheer(who) {
+  const colours = ["#ffc93d", "#77d34a", "#4cb9f2", "#f2665a", "#fff"], any = (a, b) => a + Math.random() * (b - a);
+  $("cheer").innerHTML = `<div class="shout">⚽ GOOOL!${who ? `<br>${esc(who)}` : ""}</div>` + Array.from({length: 70}, (_, i) =>
+    `<i class="bit" style="left:${any(0, 100)}%;background:${colours[i % 5]};--dx:${any(-80, 80)}px;--spin:${any(360, 1400)}deg;`
+    + `animation-duration:${any(1.8, 3.4)}s;animation-delay:${any(0, .5)}s"></i>`).join("");
+  clearTimeout(cheerTimer);
+  cheerTimer = setTimeout(() => { $("cheer").innerHTML = ""; }, 4000);
+}
+
 async function fetchLive() {
   if (!API || !KEY) return;
   const before = live;
   try {
     const r = await fetch(`${API}/rest/v1/live?select=*&id=eq.now`, {headers: authHeaders()});
     if (!r.ok) throw new Error(r.status === 404 ? "Live isn't set up yet: run supabase/schema.sql again." : `HTTP ${r.status}`);
-    live = (await r.json())[0] || null;
+    const row = (await r.json())[0] || null, prev = live;
+    live = row;
+    cheerIfGoal(prev, live);
     liveErr = "";
   } catch (e) {
     liveErr = e.message;
