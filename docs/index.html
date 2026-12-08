@@ -4,7 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>FC Nights · Standings</title>
-<meta name="theme-color" content="#3aa6e6">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#3aa6e6" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#050d1f" media="(prefers-color-scheme: dark)">
 <style>
   :root {
     --bg: rgba(255,255,255,.7); --card: rgba(255,255,255,.58); --line: rgba(20,90,150,.16);
@@ -311,10 +313,124 @@
                background: linear-gradient(rgba(255,255,255,.75), rgba(255,255,255,.05)); }
   .tchip { background: linear-gradient(#fff, #eef7fd); border-color: #b7d8ef; color: #2f6690; border-radius: 999px; }
   .tchip.up { border-color: rgba(47,168,58,.55); } .tchip.down { border-color: rgba(221,59,51,.5); }
+  .av img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: 1; }
+  .av.sm { width: 28px; height: 28px; font-size: 12px; }
+  .av.lg { width: 64px; height: 64px; font-size: 26px; margin: 0 auto 8px; }
+  .who { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .who small { max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
+  @media (max-width: 560px) { .who { gap: 8px; } .who small { max-width: 92px; } }
+  .avw { position: relative; display: inline-block; flex: none; }
+  .avw.lg { display: block; width: 64px; margin: 0 auto; }
+  .avw .clown { position: absolute; right: -6px; top: -8px; z-index: 2; font-size: 16px; line-height: 1;
+                transform: rotate(14deg); filter: drop-shadow(0 1px 2px rgba(0,0,0,.45)); }
+  .avw.lg .clown { font-size: 30px; right: -10px; top: -12px; }
+  .badut { margin-top: 18px; }
+  .roast { grid-column: 1 / -1; text-align: center; color: var(--muted); font-size: 12.5px; font-style: italic;
+           overflow-wrap: anywhere; }
+  .wall { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 16px; }
+  .frame { margin: 0; padding: 16px 10px 12px; text-align: center; border: 9px solid #b98a2c; border-radius: 4px;
+           border-color: #e3bd62 #b98a2c #8a6218 #c99a3c; background: linear-gradient(#fffaf0, #f1e4c8); color: #3a2a0c;
+           box-shadow: var(--shadow), inset 0 2px 8px rgba(60,40,0,.4); min-width: 0; overflow-wrap: anywhere; }
+  .frame .av { filter: grayscale(.8); }
+  .frame strong { display: block; font-size: 30px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+  .frame em { display: block; margin: 8px 0 2px; font-size: 13px; }
+  .frame small { display: block; font-size: 12px; color: #6b5326; }
+  #cheer { position: fixed; inset: 0; z-index: 10; pointer-events: none; overflow: hidden; }
+  #cheer .shout { position: absolute; left: 50%; top: 32%; transform: translate(-50%, -50%); max-width: 90vw;
+                  padding: 14px 28px; border-radius: 24px; text-align: center; color: #fff; background: var(--gel-green);
+                  font-size: 32px; font-weight: 800; line-height: 1.15; text-shadow: 0 2px 3px rgba(0,60,0,.6);
+                  box-shadow: inset 0 1px 0 rgba(255,255,255,.8), 0 10px 40px rgba(0,60,20,.5);
+                  animation: shout .45s cubic-bezier(.2,1.6,.4,1); overflow-wrap: anywhere; }
+  #cheer .bit { position: absolute; top: -20px; width: 9px; height: 15px; border-radius: 2px;
+                animation: fall linear forwards; }
+  @keyframes shout { from { transform: translate(-50%, -50%) scale(.3); opacity: 0; } }
+  @keyframes fall { to { transform: translate(var(--dx), 110vh) rotate(var(--spin)); } }
+  @media (prefers-reduced-motion: reduce) { #cheer .shout { animation: none; } #cheer .bit { display: none; } }
+  .pinfo .fav { display: block; margin-top: 2px; color: var(--fg); }
   .tag { color: #b77f00; border-color: rgba(217,154,0,.5); }
   code.cmd { background: #f3f9fd; border-color: #b7d8ef; color: #0b2f4e; }
   footer { color: rgba(11,47,78,.7); }
   @media (prefers-reduced-motion: reduce) { .bcard, .tabs button { transition: none; } .bcard:hover { transform: none; } }
+
+  /* ---------- dark mode: the same glass at night, when the device asks for it ---------- */
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --bg: rgba(8,24,44,.7); --card: rgba(16,42,70,.6); --line: rgba(150,200,240,.16);
+      --fg: #e6f2fc; --muted: #9dbbd4; --accent: #4cb9f2;
+      --win: #6fdc72; --draw: #ffc93d; --loss: #ff857b;
+      --glass-edge: rgba(160,215,255,.2);
+      --shadow: 0 10px 28px rgba(0,0,0,.4), 0 2px 6px rgba(0,0,0,.25);
+    }
+    body { background:
+             radial-gradient(120% 60% at 50% 115%, #1d6b45 0%, #14503f 22%, rgba(14,60,60,0) 46%),
+             linear-gradient(180deg, #050d1f 0%, #0a1c38 30%, #0e2f52 65%, #124060 100%);
+           background-attachment: fixed; }
+    body::before {         /* stars instead of bubbles */
+      background:
+        radial-gradient(circle closest-side, rgba(235,246,255,.9) 20%, rgba(235,246,255,0)) 4% 9% / 5px 5px no-repeat,
+        radial-gradient(circle closest-side, rgba(235,246,255,.9) 20%, rgba(235,246,255,0)) 14% 32% / 3px 3px no-repeat,
+        radial-gradient(circle closest-side, rgba(235,246,255,.9) 20%, rgba(235,246,255,0)) 9% 61% / 4px 4px no-repeat,
+        radial-gradient(circle closest-side, rgba(235,246,255,.9) 20%, rgba(235,246,255,0)) 20% 82% / 3px 3px no-repeat,
+        radial-gradient(circle closest-side, rgba(235,246,255,.9) 20%, rgba(235,246,255,0)) 31% 5% / 3px 3px no-repeat,
+        radial-gradient(circle closest-side, rgba(235,246,255,.9) 20%, rgba(235,246,255,0)) 47% 13% / 4px 4px no-repeat,
+        radial-gradient(circle closest-side, rgba(235,246,255,.9) 20%, rgba(235,246,255,0)) 63% 4% / 3px 3px no-repeat,
+        radial-gradient(circle closest-side, rgba(235,246,255,.9) 20%, rgba(235,246,255,0)) 78% 22% / 4px 4px no-repeat,
+        radial-gradient(circle closest-side, rgba(235,246,255,.9) 20%, rgba(235,246,255,0)) 90% 8% / 5px 5px no-repeat,
+        radial-gradient(circle closest-side, rgba(235,246,255,.9) 20%, rgba(235,246,255,0)) 96% 39% / 3px 3px no-repeat,
+        radial-gradient(circle closest-side, rgba(235,246,255,.9) 20%, rgba(235,246,255,0)) 88% 64% / 4px 4px no-repeat,
+        radial-gradient(circle closest-side, rgba(235,246,255,.9) 20%, rgba(235,246,255,0)) 72% 79% / 3px 3px no-repeat,
+        radial-gradient(circle closest-side, rgba(235,246,255,.9) 20%, rgba(235,246,255,0)) 55% 90% / 3px 3px no-repeat,
+        radial-gradient(circle closest-side, rgba(235,246,255,.9) 20%, rgba(235,246,255,0)) 3% 44% / 3px 3px no-repeat; }
+    body::after { opacity: .18; }
+    h2 { color: #a9d8f7; text-shadow: 0 1px 2px rgba(0,0,0,.5); }
+    footer { color: rgba(214,234,250,.75); }
+
+    .card, .filter, .livecard, .lh2h, .bcard, .empty, .error {
+      background: linear-gradient(180deg, rgba(48,88,128,.6) 0%, rgba(20,48,80,.62) 48%, rgba(14,38,66,.66) 100%);
+      box-shadow: var(--shadow), inset 0 1px 0 rgba(200,232,255,.22), inset 0 -1px 0 rgba(0,0,0,.25); }
+    .danger { border-color: rgba(255,133,123,.45); }
+    .tabs { background: linear-gradient(180deg, rgba(60,104,148,.55), rgba(18,46,78,.6));
+            box-shadow: var(--shadow), inset 0 1px 0 rgba(200,232,255,.22); }
+    .tabs button:not([aria-selected="true"]) { color: #cfe6f8; }
+    .tabs button:not([aria-selected="true"]):hover { color: #fff; background: rgba(150,205,250,.16); }
+
+    select, input[type=date], input[type=text], input[type=password] {
+      background: linear-gradient(#0b2039, #10294a); border-color: #3a6a94; color-scheme: dark;
+      box-shadow: inset 0 1px 3px rgba(0,0,0,.45); }
+    option { background: #10294a; color: var(--fg); }
+    .field > span, .bcard .k, th { color: #a9cfec; }
+    .btn.ghost { background: linear-gradient(#2d527a, #214468 50%, #1a3a5c 51%, #234a70); color: #e6f2fc;
+                 border-color: #4579a5; box-shadow: inset 0 1px 0 rgba(200,232,255,.25), 0 1px 3px rgba(0,0,0,.35); }
+    .btn.red:not(.armed):not(.solid) { background: linear-gradient(#4d2a36, #43222d 50%, #3a1b26 51%, #47252f);
+                 border-color: rgba(255,133,123,.5); box-shadow: inset 0 1px 0 rgba(255,200,195,.2), 0 1px 3px rgba(0,0,0,.35); }
+    .more { color: #7fd0ff; }
+    .seg { background: rgba(8,24,44,.6); border-color: #3a6a94; }
+    .seg input:not(:checked) + span { color: #a9cfec; }
+
+    th, .day { background: linear-gradient(rgba(120,180,230,.16), rgba(60,110,160,.12)); }
+    tbody tr:hover td { background: rgba(150,205,250,.08); }
+    tr.leader td { background: rgba(255,205,80,.14); }
+    tr.leader .rank { color: #ffd45e; }
+    td.pts, .num strong, .day { color: #d3ecff; }
+    .h2h td.self { color: rgba(160,210,250,.35); }
+    .score { color: #fff; background: linear-gradient(#24486d, #16334f); border-color: #3a6a94;
+             box-shadow: inset 0 1px 0 rgba(200,232,255,.2); }
+    .badge { background: rgba(120,190,245,.16); color: #b9daf2; }
+    .badge.quit { background: rgba(255,120,110,.18); color: var(--loss); }
+
+    .lstatus.off { background: linear-gradient(#2d4f72, #1c3a58); color: #c3dcf0;
+                   box-shadow: inset 0 1px 0 rgba(200,232,255,.2), 0 0 0 1px #3a6a94; }
+    .lscore { background-image: linear-gradient(180deg, #e2f5ff 0%, #8fd6ff 55%, #4cb9f2 100%);
+              filter: drop-shadow(0 2px 6px rgba(0,0,0,.45)); }
+    .lpens, .tag { color: var(--draw); }
+
+    .av { box-shadow: inset 0 -3px 6px rgba(0,0,0,.25), 0 2px 5px rgba(0,0,0,.4), 0 0 0 2px rgba(190,225,250,.5); }
+    .av::after { opacity: .6; }
+    .tchip { background: rgba(8,24,44,.5); border-color: #3a6a94; color: #a9cfec; }
+    .tchip.up { border-color: rgba(111,220,114,.55); } .tchip.down { border-color: rgba(255,133,123,.55); }
+    code.cmd { background: #0b2039; border-color: #3a6a94; color: var(--fg); }
+  }
 </style>
 </head>
 <body>
@@ -404,13 +520,17 @@
   <footer>Recorded automatically from the scoreboard · 3 pts win, 1 draw · matches with no player picked don't count ·
     a rage quit is blamed on whoever was losing when the match was abandoned</footer>
 </main>
+<div id="cheer" role="status"></div>
 <script src="config.js"></script>
 <script>
 "use strict";
 const cfg = window.FIFA_CONFIG || {};
 const qs = new URLSearchParams(location.search);
-const API = (qs.get("api") || cfg.url || "").trim().replace(/\/+$/, "").replace(/\/rest\/v1$/, "");  // with or without /rest/v1
-const KEY = qs.get("key") || cfg.key || "";
+// ?api= and ?key= are for testing on your own PC only: on the real site, a link could otherwise
+// point the page at someone else's server and send them the saved PIN.
+const TESTING = ["localhost", "127.0.0.1"].includes(location.hostname);
+const API = (TESTING && qs.get("api") || cfg.url || "").trim().replace(/\/+$/, "").replace(/\/rest\/v1$/, "");  // with or without /rest/v1
+const KEY = TESTING && qs.get("key") || cfg.key || "";
 const REFRESH_MS = 60_000;
 
 let all = [];            // every match, newest first
@@ -426,7 +546,7 @@ const STALE_S = 90;          // no word from the tracker for this long = signal 
 let live = null;             // the live row; null = none yet / not available
 let liveErr = "";
 let hashGiven = !!location.hash;
-let shown = 25;          // results list length
+let shown = 5;          // results list length
 let players = null;      // [{name, added_at}] from the players table; null = unavailable
 const authHeaders = () => {
   const h = {apikey: KEY};
@@ -469,6 +589,7 @@ async function load() {
     const r = await fetch(`${API}/rest/v1/matches?select=*&deleted=eq.false&order=played_at.desc&limit=5000`, {headers});
     if (!r.ok) throw new Error(`HTTP ${r.status}: ${(await r.text()).slice(0, 200)}`);
     all = await r.json();
+    badut = findBadut();
     players = await playersReq;
     $("status").textContent = `Updated ${timeLabel(new Date().toISOString())}`;
     fillFilter();
@@ -559,7 +680,7 @@ $("filter").addEventListener("change", (e) => {
   else if (id === "f-month") F.month = e.target.value;
   else if (id === "f-from") F.from = e.target.value;
   else if (id === "f-to") F.to = e.target.value;
-  shown = 25;
+  shown = 5;
   writeHash();
   fillFilter();
   render();
@@ -594,19 +715,25 @@ function render() {
   html += `<h2>${esc(r.label)}</h2>`;
   if (!ms.length) {
     const empty = html + `<div class="empty">${all.length ? "No matches in this period." : "No matches yet."}</div>`;
-    $("content").innerHTML = $("banter-content").innerHTML = empty;
+    $("content").innerHTML = empty;
+    $("banter-content").innerHTML = empty + wallOfShame();
     return;
   }
 
+  if (badut.names.length) html += `<div class="lh2h badut"><b>🤡 Badut ${esc(dayLabel(badut.day))}: ${esc(joint(badut.names))}</b>
+    <span>Pegang gelaran sampai sesi depan. Belanja teh tarik!</span></div>`;
+
   // standings
   if (st.length) {
+    const favs = favourites();
     html += `<h2>Table</h2><div class="card"><table><thead><tr>
       <th class="rank">#</th><th class="name">Player</th><th>P</th><th>W</th><th>D</th><th>L</th>
       <th class="hide-sm">GF</th><th class="hide-sm">GA</th><th>GD</th><th>Pts</th><th class="hide-sm">Form</th>
       </tr></thead><tbody>`;
     st.forEach((s, i) => {
       html += `<tr class="${i === 0 ? "leader" : ""}"><td class="rank">${i + 1}</td>
-        <td class="name"><b>${esc(s.name)}</b></td>
+        <td class="name"><div class="who">${avatar(s.name, "sm")}<div><b>${esc(s.name)}</b>${favs[s.name]
+          ? `<small title="Most used team: ${esc(favs[s.name].team)}">❤️ ${esc(favs[s.name].team)}</small>` : ""}</div></div></td>
         <td>${s.p}</td><td>${s.w}</td><td>${s.d}</td><td>${s.l}</td>
         <td class="hide-sm">${s.gf}</td><td class="hide-sm">${s.ga}</td><td>${s.gd > 0 ? "+" : ""}${s.gd}</td>
         <td class="pts">${s.pts}</td>
@@ -623,7 +750,7 @@ function render() {
       <div class="bmain"><b title="${esc(c.who)}">${esc(c.who)}</b>
         <span class="num"><strong>${esc(c.stat)}</strong><em>${esc(c.unit)}</em></span></div>
       <small>${esc(c.detail)}</small></div>`).join("")}</div>`
-    : `<div class="empty">Belum cukup game nak membahan. Mai main lagi, jangan lembik!</div>`);
+    : `<div class="empty">Belum cukup game nak membahan. Mai main lagi, jangan lembik!</div>`) + wallOfShame();
 
   // head to head
   if (st.length >= 2) {
@@ -670,13 +797,14 @@ function render() {
       <div class="score">${m.home_goals} – ${m.away_goals}</div>
       <div class="side ${aw ? "won" : hw ? "lost" : ""}"><b>${esc(m.away_player || "?")}</b><small>${esc(team(m, "away"))}</small></div>
       ${notes.length ? `<div class="notes">${notes.join("")}</div>` : ""}
+      ${counts(m) ? `<div class="roast">${esc(roast(m))}</div>` : ""}
     </div>`;
   }
-  if (ms.length > shown) html += `<button class="more" id="more">Show more (${ms.length - shown})</button>`;
+  if (ms.length > shown) html += `<button class="more" id="more">More (${ms.length - shown})</button>`;
   html += `</div>`;
 
   $("content").innerHTML = html;
-  $("more")?.addEventListener("click", () => { shown += 50; render(); });
+  $("more")?.addEventListener("click", () => { shown = Infinity; render(); });
 }
 
 // ------------------------------------------------------------- banter ---
@@ -791,6 +919,103 @@ async function rpc(fn, body) {
   return data;
 }
 const hue = (name) => [...name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
+// Player pictures: docs/photos/<name>.jpg (lower case, spaces as "-"; jpeg, png and webp work too).
+// No picture = the coloured circle with their first letter.
+const photos = {};                       // slug -> picture url; "" = none found (yet)
+const PHOTO_TYPES = ["jpg", "jpeg", "png", "webp"];
+function photo(name) {
+  const slug = name.trim().toLowerCase().replace(/\s+/g, "-");
+  if (slug in photos) return photos[slug];
+  photos[slug] = "";
+  const attempt = (i) => {
+    if (i >= PHOTO_TYPES.length) return;
+    const img = new Image(), url = `photos/${encodeURIComponent(slug)}.${PHOTO_TYPES[i]}`;
+    img.onload = () => { photos[slug] = url; render(); renderLive(); if (!renaming) renderPlayers(); };
+    img.onerror = () => attempt(i + 1);
+    img.src = url;
+  };
+  attempt(0);
+  return "";
+}
+function avatar(name, size = "") {
+  const url = photo(name);
+  const av = `<span class="av ${size}" style="background:hsl(${hue(name)} 45% 42%)" aria-hidden="true">${esc(name.trim()[0]?.toUpperCase() || "?")}`
+    + `${url ? `<img src="${esc(url)}" alt="">` : ""}</span>`;
+  return badut.names.includes(name)
+    ? `<span class="avw ${size}">${av}<span class="clown" role="img" aria-label="Badut" title="Badut malam ni">🤡</span></span>` : av;
+}
+
+// Badut: whoever did worst in the latest session that has at least 3 counted matches, so they
+// keep it until the next session gets going. Worst = fewest points per game (then goal difference
+// per game) among players with 2+ games, so turning up late doesn't make you the clown.
+let badut = {names: [], day: ""};
+function findBadut() {
+  for (const day of [...new Set(all.map((m) => m.session_date))].sort().reverse()) {
+    const ms = all.filter((m) => m.session_date === day && counts(m));
+    if (ms.length < 3) continue;
+    const st = table(ms).filter((s) => s.p >= 2);
+    if (st.length < 2) continue;
+    const cmp = (a, b) => a.pts / a.p - b.pts / b.p || a.gd / a.p - b.gd / b.p;
+    st.sort(cmp);
+    const names = st.filter((s) => cmp(s, st[0]) === 0).map((s) => s.name);
+    return {names: names.length === st.length ? [] : names, day};   // everyone level: nobody's the clown
+  }
+  return {names: [], day: ""};
+}
+
+// -------------------------------------------------- commentary & wall ---
+const ROASTS = {                         // W = winner, L = loser
+  quit:     ["L tekan quit laju lagi dari counter attack W.", "Internet lag ke hati yang lag, L?", "L dah balik. Makan pun belum habis."],
+  quitdraw: ["Seri pun nak lari. Pelik betul.", "Game tak habis, gaduh je yang habis."],
+  pens:     ["Penalti pun kalah. L, pergi urut kaki.", "W menang penalti, terus rasa macam juara dunia.", "L sepak penalti macam sepak selipar."],
+  bore:     ["0–0. Baik tengok cat kering.", "Takde gol, takde maruah, dua-dua balik tidur."],
+  draw:     ["Seri. Dua-dua takut kalah.", "Dua-dua sama hampeh, adil la tu.", "Seri lagi? Kahwin je la korang."],
+  huge:     ["L, ni bola ke tadika?", "W main bola, L main masak-masak.", "Baik tidur je, L.", "Tolong telefon mak L, anak dia kena buli."],
+  big:      ["Defend L macam pintu kedai mamak, 24 jam buka.", "W tak berpeluh pun.", "L, controller tu on tak?"],
+  crazy:    ["Dua-dua defend pakai tauhu.", "Keeper dua-dua cuti sakit malam ni.", "L sumbat banyak gol pun kalah. Kesian."],
+  close:    ["Nyaris je, L. Nyaris tak masuk table pun.", "W menang tipis, sembang tebal.", "L mesti salahkan controller."],
+  normal:   ["L kata dia tak panas lagi.", "W okay la, L memang macam tu.", "L: 'kejap, rematch.'"],
+};
+function winLose(m) {                    // {W, L} names, or null when level
+  const r = outcome(m, "home");
+  return r === "D" ? null : r === "W" ? {W: m.home_player, L: m.away_player} : {W: m.away_player, L: m.home_player};
+}
+function roast(m) {                      // one line per match; the same match always gets the same line
+  if (!counts(m)) return "";
+  const wl = winLose(m), gap = Math.abs(m.home_goals - m.away_goals), total = m.home_goals + m.away_goals;
+  const kind = m.ended_early ? (gap ? "quit" : "quitdraw") : !wl ? (total ? "draw" : "bore") : !gap ? "pens"
+    : gap >= 5 ? "huge" : gap >= 3 ? "big" : total >= 7 ? "crazy" : gap === 1 ? "close" : "normal";
+  const lines = ROASTS[kind], line = lines[hue(String(m.id)) % lines.length];
+  return line.replace(/\b[WL]\b/g, (x) => wl?.[x] ?? x);
+}
+const FRAMES = ["Air Mata di Padang", "Potret Seorang Mangsa", "Senja Kala Defend", "Jeritan Keeper", "Maruah, Cat Minyak", "Keluarga Kecewa"];
+function wallOfShame() {                 // the worst defeats ever, whatever the period filter says
+  const worst = all.filter((m) => counts(m) && Math.abs(m.home_goals - m.away_goals) >= 3)
+    .sort((a, b) => Math.abs(b.home_goals - b.away_goals) - Math.abs(a.home_goals - a.away_goals)
+      || (b.home_goals + b.away_goals) - (a.home_goals + a.away_goals)).slice(0, FRAMES.length);
+  return `<h2>🖼️ Dinding Malu · sepanjang zaman</h2>` + (worst.length ? `<div class="wall">${worst.map((m, i) => {
+    const {W, L} = winLose(m), lo = Math.min(m.home_goals, m.away_goals), hi = Math.max(m.home_goals, m.away_goals);
+    return `<figure class="frame">${avatar(L, "lg")}<b>${esc(L)}</b><strong>${lo}–${hi}</strong>
+      <figcaption><em>“${FRAMES[i]}”</em><small>Karya ${esc(W)} · ${esc(shortDay(m.session_date))}${m.ended_early ? " · cabut lari" : ""}</small></figcaption></figure>`;
+  }).join("")}</div>` : `<div class="empty">Dinding masih kosong. Siapa nak jadi yang pertama?</div>`);
+}
+function favourites() {                  // player -> {team, p}: the team they've used most, all time
+  const club = teamKeys(), used = {};
+  for (const m of all) {
+    if (!counts(m)) continue;
+    for (const side of ["home", "away"]) {
+      const k = club.key(m, side);
+      if (!k) continue;
+      const t = ((used[m[side + "_player"]] ??= {})[k] ??= {k, p: 0, w: 0});
+      t.p++;
+      if (outcome(m, side) === "W") t.w++;
+    }
+  }
+  return Object.fromEntries(Object.entries(used).map(([n, ts]) => {
+    const t = Object.values(ts).sort((a, b) => b.p - a.p || b.w - a.w || a.k.localeCompare(b.k))[0];
+    return [n, {team: club.label(t.k), p: t.p}];
+  }));
+}
 const say = (id, text, tone = "") => { const el = $(id); el.className = "msg " + tone; el.textContent = text; };
 
 function armed(btn, label, action) {     // tap once to arm, again within 4 s to do it
@@ -829,7 +1054,7 @@ function teamKeys() {                   // one key per club, whether a match sav
 function renderPlayers() {
   const list = $("players-list");
   const rec = {};
-  const club = teamKeys();
+  const club = teamKeys(), favs = favourites();
   for (const m of all) {
     if (!counts(m)) continue;
     for (const [me, tm, side] of [[m.home_player, club.key(m, "home"), "home"],
@@ -858,7 +1083,7 @@ function renderPlayers() {
     const s = rec[p.name];
     const bits = [s ? `${s.p} match${s.p === 1 ? "" : "es"} · ${s.w}W ${s.d}D ${s.l}L` : "no matches yet"];
     if (p.added) bits.push(`added ${shortDay(isoLocal(new Date(p.added)))}`);
-    const av = `<span class="av" style="background:hsl(${hue(p.name)} 45% 42%)">${esc(p.name.trim()[0]?.toUpperCase() || "?")}</span>`;
+    const av = avatar(p.name), fav = favs[p.name];
     if (editing && renaming === p.name) {
       return `<li class="prow">${av}<form class="ren" data-from="${esc(p.name)}" autocomplete="off">
         <input type="text" maxlength="30" value="${esc(p.name)}" aria-label="New name for ${esc(p.name)}" required>
@@ -869,9 +1094,10 @@ function renderPlayers() {
       ? `<button class="btn red sm" data-rm="${esc(p.name)}">Remove</button>`
       : `<button class="btn ghost sm" data-add="${esc(p.name)}">Add to list</button>`) + `</span>`;
     return `<li class="prow ${p.listed ? "" : "extra"}">
-      <span class="av" style="background:hsl(${hue(p.name)} 45% 42%)">${esc(p.name.trim()[0]?.toUpperCase() || "?")}</span>
+      ${av}
       <div class="pinfo"><b>${esc(p.name)}${p.listed || players === null ? "" : `<span class="tag" title="Played, but not in the shared player list">not in list</span>`}</b>
-        <small>${esc(bits.join(" · "))}</small>${s ? `<div class="teams">${Object.entries(s.teams)
+        <small>${esc(bits.join(" · "))}</small>${fav
+          ? `<small class="fav">❤️ ${esc(fav.team)} · ${fav.p} game${fav.p === 1 ? "" : "s"}</small>` : ""}${s ? `<div class="teams">${Object.entries(s.teams)
           .sort((a, b) => b[1].p - a[1].p || b[1].w - a[1].w || a[0].localeCompare(b[0]))
           .map(([tm, t]) => `<span class="tchip ${t.w > t.l ? "up" : t.w < t.l ? "down" : ""}" title="${esc(club.label(tm))}: ${t.p} played">`
             + `<b>${esc(club.label(tm))}</b>${t.w}W ${t.d}D ${t.l}L</span>`).join("")}</div>` : ""}</div>${action}</li>`;
@@ -1060,13 +1286,35 @@ const agoLabel = (s) => s < 10 ? "just now" : s < 60 ? `${Math.round(s)}s ago` :
   : `${Math.round(s / 3600)} h ago`;
 const isLive = () => live?.status === "playing" && ago(live.updated_at) < STALE_S;
 
+let cheered = "";                        // the last goal celebrated, so it never shows twice
+let cheerTimer = 0;
+function cheerIfGoal(prev, now) {
+  if (tab !== "live" || !prev || now?.status !== "playing" || prev.match_id !== now.match_id || ago(now.updated_at) >= STALE_S) return;
+  const h = now.home_goals > prev.home_goals, a = now.away_goals > prev.away_goals;
+  const key = `${now.match_id} ${now.home_goals}-${now.away_goals}`;
+  if (!(h || a) || key === cheered) return;
+  cheered = key;
+  const side = h && a ? "" : h ? "home" : "away";
+  cheer(side && (now[side + "_player"] || team(now, side)));
+}
+function cheer(who) {
+  const colours = ["#ffc93d", "#77d34a", "#4cb9f2", "#f2665a", "#fff"], any = (a, b) => a + Math.random() * (b - a);
+  $("cheer").innerHTML = `<div class="shout">⚽ GOOOL!${who ? `<br>${esc(who)}` : ""}</div>` + Array.from({length: 70}, (_, i) =>
+    `<i class="bit" style="left:${any(0, 100)}%;background:${colours[i % 5]};--dx:${any(-80, 80)}px;--spin:${any(360, 1400)}deg;`
+    + `animation-duration:${any(1.8, 3.4)}s;animation-delay:${any(0, .5)}s"></i>`).join("");
+  clearTimeout(cheerTimer);
+  cheerTimer = setTimeout(() => { $("cheer").innerHTML = ""; }, 4000);
+}
+
 async function fetchLive() {
   if (!API || !KEY) return;
   const before = live;
   try {
     const r = await fetch(`${API}/rest/v1/live?select=*&id=eq.now`, {headers: authHeaders()});
     if (!r.ok) throw new Error(r.status === 404 ? "Live isn't set up yet: run supabase/schema.sql again." : `HTTP ${r.status}`);
-    live = (await r.json())[0] || null;
+    const row = (await r.json())[0] || null, prev = live;
+    live = row;
+    cheerIfGoal(prev, live);
     liveErr = "";
   } catch (e) {
     liveErr = e.message;
@@ -1084,7 +1332,7 @@ async function fetchLive() {
 
 function liveSide(name, code, team, lead) {
   const sub = team || (code && code !== "?" ? code : "");
-  return `<div class="lside ${name ? (lead ? "lead" : "") : "nobody"}"><b>${esc(name || "not picked yet")}</b>
+  return `<div class="lside ${name ? (lead ? "lead" : "") : "nobody"}">${name ? avatar(name, "lg") : ""}<b>${esc(name || "not picked yet")}</b>
     <small>${esc(sub)}</small></div>`;
 }
 
