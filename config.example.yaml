@@ -8,6 +8,8 @@ players:
   - Friend 4
 
 # Exact process name of the game (Task Manager > Details tab while FC 26 runs).
+# The tracker only reads the screen while it runs. Write `game_process: always` to
+# watch the screen all the time instead (uses a little more CPU when not playing).
 game_process: [FC26.exe]
 
 # 0-0 restarts with fewer in-game minutes than this are treated as "oops" and dropped.

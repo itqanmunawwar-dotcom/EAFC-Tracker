@@ -70,8 +70,10 @@ class Worker(threading.Thread):
 
     def run(self) -> None:
         lower_own_priority()
-        names = self.cfg["game_process"]
-        names = [names] if isinstance(names, str) else names
+        names = self.cfg.get("game_process")
+        names = [names] if isinstance(names, str) else list(names or [])
+        if not names or any(str(n).strip().lower() == "always" for n in names):
+            self.always = True              # game_process: always (or empty): don't wait for the game
         screen = Grabber()
         engine = Engine(self.cfg, self.store, self.ui, screen,
                         debug_dir=DB_PATH.parent / "debug" if self.debug else None,
