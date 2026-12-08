@@ -9,6 +9,8 @@ Rules (see the plan):
 * Full time: clock reached ~90' and the scoreboard then disappears briefly.
 * Rage quits COUNT: a restart (clock jumps back to ~0') or a different match
   kicking off ends the current match early, with the score at that moment.
+* A team code that changes while the clock simply runs on (one side the same,
+  clock within a few minutes) is an OCR misread, not a new fixture.
 * Before 90' the scoreboard also disappears at half-time, in the pause menu
   and during replays, so a hidden board only ends an early match after a long
   timeout (or when the game closes).
@@ -229,11 +231,18 @@ class MatchTracker:
                 return self._start(ts, r)
             return []
 
-        # A different fixture kicked off: the current one was quit.
         if (r.home, r.away) != (cur.home, cur.away):
-            if self._confirm(("teams", r.home, r.away), self.s.start_confirm_frames):
-                return self._finish_and_start(ts, r)
-            return []
+            one_side = r.home == cur.home or r.away == cur.away
+            clock_runs_on = r.minute >= 5 and cur.max_minute - 1 <= r.minute <= cur.max_minute + 5
+            if one_side and clock_runs_on:
+                # One code misread mid-match (CHI read as CYT at 89'): a new fixture
+                # would kick off near 0', so this is still the same match.
+                r = Reading(cur.home, cur.away, r.home_goals, r.away_goals, r.minute)
+            else:
+                # A different fixture kicked off: the current one was quit.
+                if self._confirm(("teams", r.home, r.away), self.s.start_confirm_frames):
+                    return self._finish_and_start(ts, r)
+                return []
 
         # Same teams, clock jumped back to kickoff: restart (rage quit).
         if r.minute < 5 and cur.max_minute - r.minute >= 2:
