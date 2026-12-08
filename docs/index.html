@@ -546,7 +546,7 @@ const STALE_S = 90;          // no word from the tracker for this long = signal 
 let live = null;             // the live row; null = none yet / not available
 let liveErr = "";
 let hashGiven = !!location.hash;
-let shown = 25;          // results list length
+let shown = 5;          // results list length
 let players = null;      // [{name, added_at}] from the players table; null = unavailable
 const authHeaders = () => {
   const h = {apikey: KEY};
@@ -680,7 +680,7 @@ $("filter").addEventListener("change", (e) => {
   else if (id === "f-month") F.month = e.target.value;
   else if (id === "f-from") F.from = e.target.value;
   else if (id === "f-to") F.to = e.target.value;
-  shown = 25;
+  shown = 5;
   writeHash();
   fillFilter();
   render();
@@ -800,11 +800,11 @@ function render() {
       ${counts(m) ? `<div class="roast">${esc(roast(m))}</div>` : ""}
     </div>`;
   }
-  if (ms.length > shown) html += `<button class="more" id="more">Show more (${ms.length - shown})</button>`;
+  if (ms.length > shown) html += `<button class="more" id="more">More (${ms.length - shown})</button>`;
   html += `</div>`;
 
   $("content").innerHTML = html;
-  $("more")?.addEventListener("click", () => { shown += 50; render(); });
+  $("more")?.addEventListener("click", () => { shown = Infinity; render(); });
 }
 
 // ------------------------------------------------------------- banter ---
