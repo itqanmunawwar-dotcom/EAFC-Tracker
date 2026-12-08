@@ -4,7 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>FC Nights · Standings</title>
-<meta name="theme-color" content="#3aa6e6">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#3aa6e6" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#050d1f" media="(prefers-color-scheme: dark)">
 <style>
   :root {
     --bg: rgba(255,255,255,.7); --card: rgba(255,255,255,.58); --line: rgba(20,90,150,.16);
@@ -311,10 +313,97 @@
                background: linear-gradient(rgba(255,255,255,.75), rgba(255,255,255,.05)); }
   .tchip { background: linear-gradient(#fff, #eef7fd); border-color: #b7d8ef; color: #2f6690; border-radius: 999px; }
   .tchip.up { border-color: rgba(47,168,58,.55); } .tchip.down { border-color: rgba(221,59,51,.5); }
+  .av img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: 1; }
+  .av.sm { width: 28px; height: 28px; font-size: 12px; }
+  .av.lg { width: 64px; height: 64px; font-size: 26px; margin: 0 auto 8px; }
+  .who { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .who small { max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
+  @media (max-width: 560px) { .who { gap: 8px; } .who small { max-width: 92px; } }
+  .pinfo .fav { display: block; margin-top: 2px; color: var(--fg); }
   .tag { color: #b77f00; border-color: rgba(217,154,0,.5); }
   code.cmd { background: #f3f9fd; border-color: #b7d8ef; color: #0b2f4e; }
   footer { color: rgba(11,47,78,.7); }
   @media (prefers-reduced-motion: reduce) { .bcard, .tabs button { transition: none; } .bcard:hover { transform: none; } }
+
+  /* ---------- dark mode: the same glass at night, when the device asks for it ---------- */
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --bg: rgba(8,24,44,.7); --card: rgba(16,42,70,.6); --line: rgba(150,200,240,.16);
+      --fg: #e6f2fc; --muted: #9dbbd4; --accent: #4cb9f2;
+      --win: #6fdc72; --draw: #ffc93d; --loss: #ff857b;
+      --glass-edge: rgba(160,215,255,.2);
+      --shadow: 0 10px 28px rgba(0,0,0,.4), 0 2px 6px rgba(0,0,0,.25);
+    }
+    body { background:
+             radial-gradient(120% 60% at 50% 115%, #1d6b45 0%, #14503f 22%, rgba(14,60,60,0) 46%),
+             linear-gradient(180deg, #050d1f 0%, #0a1c38 30%, #0e2f52 65%, #124060 100%);
+           background-attachment: fixed; }
+    body::before {         /* stars instead of bubbles */
+      background:
+        radial-gradient(circle closest-side, rgba(235,246,255,.9) 20%, rgba(235,246,255,0)) 4% 9% / 5px 5px no-repeat,
+        radial-gradient(circle closest-side, rgba(235,246,255,.9) 20%, rgba(235,246,255,0)) 14% 32% / 3px 3px no-repeat,
+        radial-gradient(circle closest-side, rgba(235,246,255,.9) 20%, rgba(235,246,255,0)) 9% 61% / 4px 4px no-repeat,
+        radial-gradient(circle closest-side, rgba(235,246,255,.9) 20%, rgba(235,246,255,0)) 20% 82% / 3px 3px no-repeat,
+        radial-gradient(circle closest-side, rgba(235,246,255,.9) 20%, rgba(235,246,255,0)) 31% 5% / 3px 3px no-repeat,
+        radial-gradient(circle closest-side, rgba(235,246,255,.9) 20%, rgba(235,246,255,0)) 47% 13% / 4px 4px no-repeat,
+        radial-gradient(circle closest-side, rgba(235,246,255,.9) 20%, rgba(235,246,255,0)) 63% 4% / 3px 3px no-repeat,
+        radial-gradient(circle closest-side, rgba(235,246,255,.9) 20%, rgba(235,246,255,0)) 78% 22% / 4px 4px no-repeat,
+        radial-gradient(circle closest-side, rgba(235,246,255,.9) 20%, rgba(235,246,255,0)) 90% 8% / 5px 5px no-repeat,
+        radial-gradient(circle closest-side, rgba(235,246,255,.9) 20%, rgba(235,246,255,0)) 96% 39% / 3px 3px no-repeat,
+        radial-gradient(circle closest-side, rgba(235,246,255,.9) 20%, rgba(235,246,255,0)) 88% 64% / 4px 4px no-repeat,
+        radial-gradient(circle closest-side, rgba(235,246,255,.9) 20%, rgba(235,246,255,0)) 72% 79% / 3px 3px no-repeat,
+        radial-gradient(circle closest-side, rgba(235,246,255,.9) 20%, rgba(235,246,255,0)) 55% 90% / 3px 3px no-repeat,
+        radial-gradient(circle closest-side, rgba(235,246,255,.9) 20%, rgba(235,246,255,0)) 3% 44% / 3px 3px no-repeat; }
+    body::after { opacity: .18; }
+    h2 { color: #a9d8f7; text-shadow: 0 1px 2px rgba(0,0,0,.5); }
+    footer { color: rgba(214,234,250,.75); }
+
+    .card, .filter, .livecard, .lh2h, .bcard, .empty, .error {
+      background: linear-gradient(180deg, rgba(48,88,128,.6) 0%, rgba(20,48,80,.62) 48%, rgba(14,38,66,.66) 100%);
+      box-shadow: var(--shadow), inset 0 1px 0 rgba(200,232,255,.22), inset 0 -1px 0 rgba(0,0,0,.25); }
+    .danger { border-color: rgba(255,133,123,.45); }
+    .tabs { background: linear-gradient(180deg, rgba(60,104,148,.55), rgba(18,46,78,.6));
+            box-shadow: var(--shadow), inset 0 1px 0 rgba(200,232,255,.22); }
+    .tabs button:not([aria-selected="true"]) { color: #cfe6f8; }
+    .tabs button:not([aria-selected="true"]):hover { color: #fff; background: rgba(150,205,250,.16); }
+
+    select, input[type=date], input[type=text], input[type=password] {
+      background: linear-gradient(#0b2039, #10294a); border-color: #3a6a94; color-scheme: dark;
+      box-shadow: inset 0 1px 3px rgba(0,0,0,.45); }
+    option { background: #10294a; color: var(--fg); }
+    .field > span, .bcard .k, th { color: #a9cfec; }
+    .btn.ghost { background: linear-gradient(#2d527a, #214468 50%, #1a3a5c 51%, #234a70); color: #e6f2fc;
+                 border-color: #4579a5; box-shadow: inset 0 1px 0 rgba(200,232,255,.25), 0 1px 3px rgba(0,0,0,.35); }
+    .btn.red:not(.armed):not(.solid) { background: linear-gradient(#4d2a36, #43222d 50%, #3a1b26 51%, #47252f);
+                 border-color: rgba(255,133,123,.5); box-shadow: inset 0 1px 0 rgba(255,200,195,.2), 0 1px 3px rgba(0,0,0,.35); }
+    .more { color: #7fd0ff; }
+    .seg { background: rgba(8,24,44,.6); border-color: #3a6a94; }
+    .seg input:not(:checked) + span { color: #a9cfec; }
+
+    th, .day { background: linear-gradient(rgba(120,180,230,.16), rgba(60,110,160,.12)); }
+    tbody tr:hover td { background: rgba(150,205,250,.08); }
+    tr.leader td { background: rgba(255,205,80,.14); }
+    tr.leader .rank { color: #ffd45e; }
+    td.pts, .num strong, .day { color: #d3ecff; }
+    .h2h td.self { color: rgba(160,210,250,.35); }
+    .score { color: #fff; background: linear-gradient(#24486d, #16334f); border-color: #3a6a94;
+             box-shadow: inset 0 1px 0 rgba(200,232,255,.2); }
+    .badge { background: rgba(120,190,245,.16); color: #b9daf2; }
+    .badge.quit { background: rgba(255,120,110,.18); color: var(--loss); }
+
+    .lstatus.off { background: linear-gradient(#2d4f72, #1c3a58); color: #c3dcf0;
+                   box-shadow: inset 0 1px 0 rgba(200,232,255,.2), 0 0 0 1px #3a6a94; }
+    .lscore { background-image: linear-gradient(180deg, #e2f5ff 0%, #8fd6ff 55%, #4cb9f2 100%);
+              filter: drop-shadow(0 2px 6px rgba(0,0,0,.45)); }
+    .lpens, .tag { color: var(--draw); }
+
+    .av { box-shadow: inset 0 -3px 6px rgba(0,0,0,.25), 0 2px 5px rgba(0,0,0,.4), 0 0 0 2px rgba(190,225,250,.5); }
+    .av::after { opacity: .6; }
+    .tchip { background: rgba(8,24,44,.5); border-color: #3a6a94; color: #a9cfec; }
+    .tchip.up { border-color: rgba(111,220,114,.55); } .tchip.down { border-color: rgba(255,133,123,.55); }
+    code.cmd { background: #0b2039; border-color: #3a6a94; color: var(--fg); }
+  }
 </style>
 </head>
 <body>
@@ -600,13 +689,15 @@ function render() {
 
   // standings
   if (st.length) {
+    const favs = favourites();
     html += `<h2>Table</h2><div class="card"><table><thead><tr>
       <th class="rank">#</th><th class="name">Player</th><th>P</th><th>W</th><th>D</th><th>L</th>
       <th class="hide-sm">GF</th><th class="hide-sm">GA</th><th>GD</th><th>Pts</th><th class="hide-sm">Form</th>
       </tr></thead><tbody>`;
     st.forEach((s, i) => {
       html += `<tr class="${i === 0 ? "leader" : ""}"><td class="rank">${i + 1}</td>
-        <td class="name"><b>${esc(s.name)}</b></td>
+        <td class="name"><div class="who">${avatar(s.name, "sm")}<div><b>${esc(s.name)}</b>${favs[s.name]
+          ? `<small title="Most used team: ${esc(favs[s.name].team)}">❤️ ${esc(favs[s.name].team)}</small>` : ""}</div></div></td>
         <td>${s.p}</td><td>${s.w}</td><td>${s.d}</td><td>${s.l}</td>
         <td class="hide-sm">${s.gf}</td><td class="hide-sm">${s.ga}</td><td>${s.gd > 0 ? "+" : ""}${s.gd}</td>
         <td class="pts">${s.pts}</td>
@@ -791,6 +882,46 @@ async function rpc(fn, body) {
   return data;
 }
 const hue = (name) => [...name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
+// Player pictures: docs/photos/<name>.jpg (lower case, spaces as "-"; jpeg, png and webp work too).
+// No picture = the coloured circle with their first letter.
+const photos = {};                       // slug -> picture url; "" = none found (yet)
+const PHOTO_TYPES = ["jpg", "jpeg", "png", "webp"];
+function photo(name) {
+  const slug = name.trim().toLowerCase().replace(/\s+/g, "-");
+  if (slug in photos) return photos[slug];
+  photos[slug] = "";
+  const attempt = (i) => {
+    if (i >= PHOTO_TYPES.length) return;
+    const img = new Image(), url = `photos/${encodeURIComponent(slug)}.${PHOTO_TYPES[i]}`;
+    img.onload = () => { photos[slug] = url; render(); renderLive(); if (!renaming) renderPlayers(); };
+    img.onerror = () => attempt(i + 1);
+    img.src = url;
+  };
+  attempt(0);
+  return "";
+}
+function avatar(name, size = "") {
+  const url = photo(name);
+  return `<span class="av ${size}" style="background:hsl(${hue(name)} 45% 42%)" aria-hidden="true">${esc(name.trim()[0]?.toUpperCase() || "?")}`
+    + `${url ? `<img src="${esc(url)}" alt="">` : ""}</span>`;
+}
+function favourites() {                  // player -> {team, p}: the team they've used most, all time
+  const club = teamKeys(), used = {};
+  for (const m of all) {
+    if (!counts(m)) continue;
+    for (const side of ["home", "away"]) {
+      const k = club.key(m, side);
+      if (!k) continue;
+      const t = ((used[m[side + "_player"]] ??= {})[k] ??= {k, p: 0, w: 0});
+      t.p++;
+      if (outcome(m, side) === "W") t.w++;
+    }
+  }
+  return Object.fromEntries(Object.entries(used).map(([n, ts]) => {
+    const t = Object.values(ts).sort((a, b) => b.p - a.p || b.w - a.w || a.k.localeCompare(b.k))[0];
+    return [n, {team: club.label(t.k), p: t.p}];
+  }));
+}
 const say = (id, text, tone = "") => { const el = $(id); el.className = "msg " + tone; el.textContent = text; };
 
 function armed(btn, label, action) {     // tap once to arm, again within 4 s to do it
@@ -829,7 +960,7 @@ function teamKeys() {                   // one key per club, whether a match sav
 function renderPlayers() {
   const list = $("players-list");
   const rec = {};
-  const club = teamKeys();
+  const club = teamKeys(), favs = favourites();
   for (const m of all) {
     if (!counts(m)) continue;
     for (const [me, tm, side] of [[m.home_player, club.key(m, "home"), "home"],
@@ -858,7 +989,7 @@ function renderPlayers() {
     const s = rec[p.name];
     const bits = [s ? `${s.p} match${s.p === 1 ? "" : "es"} · ${s.w}W ${s.d}D ${s.l}L` : "no matches yet"];
     if (p.added) bits.push(`added ${shortDay(isoLocal(new Date(p.added)))}`);
-    const av = `<span class="av" style="background:hsl(${hue(p.name)} 45% 42%)">${esc(p.name.trim()[0]?.toUpperCase() || "?")}</span>`;
+    const av = avatar(p.name), fav = favs[p.name];
     if (editing && renaming === p.name) {
       return `<li class="prow">${av}<form class="ren" data-from="${esc(p.name)}" autocomplete="off">
         <input type="text" maxlength="30" value="${esc(p.name)}" aria-label="New name for ${esc(p.name)}" required>
@@ -869,9 +1000,10 @@ function renderPlayers() {
       ? `<button class="btn red sm" data-rm="${esc(p.name)}">Remove</button>`
       : `<button class="btn ghost sm" data-add="${esc(p.name)}">Add to list</button>`) + `</span>`;
     return `<li class="prow ${p.listed ? "" : "extra"}">
-      <span class="av" style="background:hsl(${hue(p.name)} 45% 42%)">${esc(p.name.trim()[0]?.toUpperCase() || "?")}</span>
+      ${av}
       <div class="pinfo"><b>${esc(p.name)}${p.listed || players === null ? "" : `<span class="tag" title="Played, but not in the shared player list">not in list</span>`}</b>
-        <small>${esc(bits.join(" · "))}</small>${s ? `<div class="teams">${Object.entries(s.teams)
+        <small>${esc(bits.join(" · "))}</small>${fav
+          ? `<small class="fav">❤️ ${esc(fav.team)} · ${fav.p} game${fav.p === 1 ? "" : "s"}</small>` : ""}${s ? `<div class="teams">${Object.entries(s.teams)
           .sort((a, b) => b[1].p - a[1].p || b[1].w - a[1].w || a[0].localeCompare(b[0]))
           .map(([tm, t]) => `<span class="tchip ${t.w > t.l ? "up" : t.w < t.l ? "down" : ""}" title="${esc(club.label(tm))}: ${t.p} played">`
             + `<b>${esc(club.label(tm))}</b>${t.w}W ${t.d}D ${t.l}L</span>`).join("")}</div>` : ""}</div>${action}</li>`;
@@ -1084,7 +1216,7 @@ async function fetchLive() {
 
 function liveSide(name, code, team, lead) {
   const sub = team || (code && code !== "?" ? code : "");
-  return `<div class="lside ${name ? (lead ? "lead" : "") : "nobody"}"><b>${esc(name || "not picked yet")}</b>
+  return `<div class="lside ${name ? (lead ? "lead" : "") : "nobody"}">${name ? avatar(name, "lg") : ""}<b>${esc(name || "not picked yet")}</b>
     <small>${esc(sub)}</small></div>`;
 }
 
