@@ -83,7 +83,7 @@ by git, so nothing on the PC is lost.
 1. Create a free project at supabase.com.
 2. **SQL Editor → New query**: paste `supabase/schema.sql`, **change the group PIN** in the
    `admin_pin` line (it's `1234`) and click **Run**. Run it again after any update to
-   this repo's `schema.sql`; it's safe to re-run.
+   this repo's `schema.sql`; it's safe to re-run, and it keeps your PIN.
 3. **Project Settings → API Keys**: you need the project **URL** and two keys:
    - the **secret** key (`sb_secret_…`, or the legacy `service_role` key) goes in
      `config.yaml` on the gaming PC under `supabase:`. It can write, so it must never be
@@ -127,6 +127,10 @@ player names in `config.example.yaml`.
    - **👥 Players**: every player with their record and the teams they used (W-D-L with
      each, all time). *Manage* (with the PIN) adds, renames and removes players.
    - **🗑️ Delete data**: delete matches (asks for the PIN).
+
+   Player pictures go in `docs/photos/` (see the README there). The worst player of the
+   last session wears a 🤡 until the next one, every result gets a line of commentary, the
+   Live tab celebrates goals, and Awards ends with the **Dinding Malu** (worst defeats ever).
 
    On the first two tabs, the **Period** filter picks what they cover: last session, a
    session day, this week, last week, last 7 days, a month, last 30 days, custom dates, or
