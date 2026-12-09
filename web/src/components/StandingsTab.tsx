@@ -15,6 +15,7 @@ import {
   type StandingsMode,
 } from "../lib/stats";
 import { GoalTimeline } from "./GoalTimeline";
+import { RecapButton } from "./RecapButton";
 import { StandingsTable } from "./StandingsTable";
 
 interface StandingsTabProps {
@@ -24,6 +25,7 @@ interface StandingsTabProps {
   liveMatch: Match | null;
   favourites: Record<string, { team: string; p: number }>;
   badut: BadutInfo;
+  title: string;
   editing: boolean;
   onRequestEdit: () => void;
   onStopEdit: () => void;
@@ -44,6 +46,7 @@ export function StandingsTab({
   liveMatch,
   favourites,
   badut,
+  title,
   editing,
   onRequestEdit,
   onStopEdit,
@@ -160,7 +163,10 @@ export function StandingsTab({
 
   return (
     <>
-      <h2>{range.label}</h2>
+      <div className="sec-head">
+        <h2>{range.label}</h2>
+        <RecapButton matches={periodMatches} range={range} title={title} />
+      </div>
 
       {badut.names.length > 0 && (
         <div className="lh2h badut">

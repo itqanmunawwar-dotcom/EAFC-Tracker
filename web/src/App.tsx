@@ -24,9 +24,10 @@ import { GoalCheer } from "./components/GoalCheer";
 import { LiveTab } from "./components/LiveTab";
 import { PinLock } from "./components/PinLock";
 import { PlayersTab } from "./components/PlayersTab";
+import { RivalTab } from "./components/RivalTab";
 import { StandingsTab } from "./components/StandingsTab";
 
-const TABS: TabId[] = ["live", "standings", "awards", "players", "delete"];
+const TABS: TabId[] = ["live", "standings", "awards", "rival", "players", "delete"];
 const REFRESH_MS = 60_000;
 const LIVE_POLL_MS = 5_000;
 
@@ -300,6 +301,13 @@ export function App() {
           </button>
           <button
             role="tab"
+            aria-selected={tab === "rival"}
+            onClick={() => selectTab("rival")}
+          >
+            🥊 Musuh
+          </button>
+          <button
+            role="tab"
             aria-selected={tab === "players"}
             onClick={() => selectTab("players")}
           >
@@ -420,6 +428,7 @@ export function App() {
                 liveMatch={liveMatch}
                 favourites={favourites}
                 badut={badut}
+                title={cfg.title}
                 editing={editing}
                 onRequestEdit={() => setLockAsked(true)}
                 onStopEdit={() => {
@@ -448,6 +457,8 @@ export function App() {
                 }}
               />
             )}
+
+            {tab === "rival" && <RivalTab all={all} badut={badut} />}
 
             {tab === "awards" && (
               <AwardsTab
