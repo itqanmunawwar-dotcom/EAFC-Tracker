@@ -22,6 +22,7 @@ log = logging.getLogger("tracker")
 MIN_GAP_S = 5          # never upload more often than this
 HEARTBEAT_S = 30       # while playing, upload at least this often
 PAUSED_AFTER_S = 8     # scoreboard hidden this long = paused / half time / replay
+FULL_TIME_SHOW_S = 60  # a finished match stays on the Live tab this long, then "nothing on"
 # `python -m tracker.main --local-live`: the local test server (tools.fake_supabase)
 LOCAL_LIVE_URL = "http://127.0.0.1:54321"
 LOCAL_LIVE_KEY = "local-secret"
@@ -32,7 +33,9 @@ def iso(ts: float | None) -> str | None:
 
 
 def state_of(now: float, current: Match | None, last_ended: Match | None) -> dict:
-    """The live row: the match on now, else the one that just ended, else idle."""
+    """The live row: the match on now, else the one that ended in the last minute, else idle."""
+    if last_ended is not None and (last_ended.ended_at is None or now - last_ended.ended_at >= FULL_TIME_SHOW_S):
+        last_ended = None
     m, status = (current, "playing") if current else (last_ended, "ended") if last_ended else (None, "idle")
     if m is None:
         return {"id": "now", "status": "idle", "match_id": None}

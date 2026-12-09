@@ -41,6 +41,9 @@ class Slot:
     label: str         # e.g. "Who's Spurs?"
 
 
+# scoreboard gone this long during a match: also look for team menus (a quit)
+MENU_WHILE_GONE_S = 8
+
 @dataclass
 class AskRequest:
     title: str
@@ -49,6 +52,7 @@ class AskRequest:
     defaults: dict[str, str] = field(default_factory=dict)
     on_answer: Callable[[dict[str, str]], None] = lambda answers: None
     group: str | None = None   # a newer request in the same group replaces an open one
+    timeout_saves: bool = False  # left alone 45 s: save what's picked (True) or count as Skip
 
 
 class UI(Protocol):
@@ -86,7 +90,9 @@ class Engine:
         self._last_debug = 0.0
         self._last_menu: menus.MenuTeams | None = None
         self._saved: set[str] = set()
+        self._menu_hits = 0                              # team menu seen while a match was on
         self._banner_prev: banner.Banner | None = None   # needs 2 identical reads
+        self._banner_seen: banner.Banner | None = None   # for logging banner goals once
         self._banner_done: set[str] = set()              # match ids already named by a banner
         self._pens_prev: pens.Pens | None = None         # for logging shootout changes only
         self._final_prev: results.Final | None = None    # for logging the results screen once
@@ -105,6 +111,15 @@ class Engine:
         self.store.save(m)
         self._saved.add(m.id)
 
+    def _record(self, m: Match) -> bool:
+        """Save an ended match if both players were picked (popup not skipped or
+        left to time out). Quits and restarts count, with the score at that moment."""
+        if not (m.home_player and m.away_player):
+            log.info("not counted (no players picked): %s", summary(m))
+            return False
+        self._save(m)
+        return True
+
     def _debug_snapshot(self, now: float, why: str) -> None:
         if self.debug_dir is None or now - self._last_debug < DEBUG_EVERY_S:
             return
@@ -119,29 +134,41 @@ class Engine:
 
     # -- menus -----------------------------------------------------------
     def _check_menu(self, now: float) -> bool:
-        """True while a team menu is showing."""
+        """True while a team menu is showing. Also checked while a match is on but
+        its scoreboard has been gone a while: Select Teams / Match Preview showing
+        then means the match was quit (Pause > Quit Match), so it ends right away."""
         mt = menus.read_menu(self.screen.grab, self.screen.size)
         if mt is None:
+            self._menu_hits = 0
             return False
+        if self.tracker.current is not None:
+            self._menu_hits += 1
+            if self._menu_hits < 2:
+                return True
+            log.info("team menu during a match: it was quit (counts as a quit)")
+            self._handle(now, self.tracker.close(now))
+        self._menu_hits = 0
         if mt != self._last_menu:
             log.info("menu: %s  %s v %s", mt.screen, mt.home_team, mt.away_team)
             self._last_menu = mt
         pair = self.session.on_menu(mt)
         if pair is not None:
-            teams = [pair.home_team, pair.away_team]
+            sides = {"home": pair.home_team, "away": pair.away_team}
+            same = pair.home_team.lower() == pair.away_team.lower()      # mirror match
             defaults = {}
-            for t in teams:
-                d = self.session.answers.get(t) or self.store.last_player_for_team(t)
+            for side, t in sides.items():
+                d = self.session.answers.get(side) or (None if same else self.store.last_player_for_team(t))
                 if d and d not in defaults.values():
-                    defaults[t] = d
+                    defaults[side] = d
             req = AskRequest(title="Who's playing?",
-                             slots=[Slot(t, f"Who's {t}?") for t in teams],
+                             slots=[Slot(side, f"Who's {t}{f' ({side})' if same else ''}?")
+                                    for side, t in sides.items()],
                              players=self.players, defaults=defaults, group="teams")
 
             def answered(ans: dict[str, str], key=pair.key) -> None:
-                for m in self.session.answer(key, ans):
-                    if m.id in self._saved:              # match already over: update the row
-                        self._save(m)
+                self.session.answer(key, ans)            # only matches not over yet
+                if not (ans.get("home") and ans.get("away")):
+                    log.info("preview popup skipped / timed out: the match won't count")
             req.on_answer = answered
             log.info("asking: %s", ", ".join(s.label for s in req.slots))
             self.ui.ask(req)
@@ -149,12 +176,29 @@ class Engine:
 
     # -- events ----------------------------------------------------------
     def _on_started(self, now: float, m: Match) -> None:
-        """Kickoff never shows a popup: players come from Match Preview, or else the
-        goal banner asks (see _check_banner)."""
+        """The first kickoff after Match Preview never asks. A rematch or restart
+        (same teams, no new preview) shows a confirm popup pre-filled with the
+        players; left alone it keeps them. No preview at all: the goal banner asks."""
         need = self.session.on_started(now, m)
-        log.info("kickoff: %s v %s (%s v %s)  players=%s/%s%s", m.home, m.away,
-                 m.home_team_name, m.away_team_name, m.home_player, m.away_player,
-                 f"  missing={need} (goal banner will ask)" if need and not self.session.will_fill(m) else "")
+        kind = self.session.start_kind
+        log.info("kickoff (%s): %s v %s (%s v %s)  players=%s/%s", kind, m.home, m.away,
+                 m.home_team_name, m.away_team_name, m.home_player, m.away_player)
+        if kind in ("rematch", "restart") and self.session.awaiting is None:
+            self._ask_confirm(m, kind)
+
+    def _ask_confirm(self, m: Match, kind: str) -> None:
+        same = (m.home_team_name or m.home).lower() == (m.away_team_name or m.away).lower()
+        def label(side: str) -> str:
+            t = getattr(m, f"{side}_team_name") or getattr(m, side)
+            return f"Who's {t}{f' ({side})' if same else ''}?"
+        req = AskRequest(title="Same players?" if kind == "rematch" else "Restarted: same players?",
+                         slots=[Slot(s, label(s)) for s in ("home", "away")], players=self.players,
+                         defaults={s: getattr(m, f"{s}_player") for s in ("home", "away")
+                                   if getattr(m, f"{s}_player")},
+                         group="teams", timeout_saves=True)
+        req.on_answer = lambda ans, m=m: self.session.confirm(m, ans)
+        log.info("asking (%s): %s", kind, ", ".join(s.label for s in req.slots))
+        self.ui.ask(req)
 
     def _ask_sides(self, m: Match, need: list[str], defaults: dict[str, str]) -> None:
         """Popup for a match in progress: "Who's <team>?" per side in `need`."""
@@ -170,26 +214,44 @@ class Engine:
         )
 
         def answered(ans: dict[str, str], m=m) -> None:
+            if m.ended_at is not None:
+                return                               # over already: it doesn't count
             for side in need:
                 if ans.get(side):
                     self.session.set_player(m, side, ans[side])
-            if m.id in self._saved:
-                self._save(m)
         req.on_answer = answered
         log.info("asking: %s", ", ".join(s.label for s in req.slots))
         self.ui.ask(req)
 
     # -- goal banner -----------------------------------------------------
-    def _check_banner(self, m: Match) -> None:
+    def _wants_banner_names(self, m: Match) -> bool:
+        """Only when no Match Preview was seen for this match. A preview whose popup
+        was skipped means "don't count it": the banner doesn't ask again."""
+        if self.session.preview_seen or m.id in self._banner_done:
+            return False
+        need = any(getattr(m, f"{s}_player") is None for s in ("home", "away"))
+        named = bool(m.home_team_name and m.away_team_name)
+        return not (named and not need)
+
+    def _read_banner(self, m: Match) -> banner.Banner | None:
+        """The goal banner, if showing (the scoreboard is hidden while it is).
+        Its names are only OCR'd while this match still needs them."""
+        b = banner.read(self.screen.grab, self.screen.size, names=self._wants_banner_names(m))
+        if (b is not None and b.score is not None and b.score != (m.home_goals, m.away_goals)
+                and (self._banner_seen is None or self._banner_seen.score != b.score)):
+            log.info("goal banner: %d-%d (was %d-%d)", *b.score, m.home_goals, m.away_goals)
+        self._banner_seen = b
+        return b
+
+    def _check_banner(self, m: Match, b: banner.Banner | None) -> None:
         """Fallback when no Match Preview registered this match: on the first goal
         banner (2 equal reads), take the teams from the banner and ask who has each.
-        Also asks if a preview's popup was left unanswered."""
+        Never when a preview was seen (see _wants_banner_names)."""
+        if not self._wants_banner_names(m):
+            return
         need = [s for s in ("home", "away") if getattr(m, f"{s}_player") is None]
         named = bool(m.home_team_name and m.away_team_name)
-        if m.id in self._banner_done or (named and not need) or self.session.will_fill(m):
-            return
-        b = banner.read(self.screen.grab, self.screen.size)
-        if b is None or b != self._banner_prev:
+        if b is None or b.home is None or b != self._banner_prev:
             self._banner_prev = b
             return
         self._banner_prev = None
@@ -209,10 +271,10 @@ class Engine:
             if isinstance(ev, MatchStarted):
                 self._on_started(now, ev.match)
             elif isinstance(ev, MatchEnded):
-                self._save(ev.match)
-                self._last_ended = ev.match
                 log.info("ended: %s", summary(ev.match))
-                self.ui.notify(summary(ev.match))
+                if self._record(ev.match):
+                    self._last_ended = ev.match          # Live tab: "Full time" for a minute
+                    self.ui.notify(summary(ev.match))
             elif isinstance(ev, MatchDiscarded):
                 if self._last_ended is ev.match:
                     self._last_ended = None
@@ -220,7 +282,8 @@ class Engine:
 
     # -- public ----------------------------------------------------------
     def tick(self, now: float) -> float:
-        if self.tracker.current is None and self._check_menu(now):
+        cur = self.tracker.current
+        if (cur is None or now - cur.last_seen >= MENU_WHILE_GONE_S) and self._check_menu(now):
             return 1.0
         corner = self._corner()
         r, layout = self.reader.read(corner, self.screen.size)
@@ -236,10 +299,14 @@ class Engine:
             if f is not None and f != self._final_prev:
                 log.info("match results screen: %s", "%d-%d" % f.score if f.score else "score unreadable")
             self._final_prev = f
-        self._handle(now, self.tracker.feed(now, r, p, f))
-        if r is None and p is None and f is None and self.tracker.current is not None:
-            self._check_banner(self.tracker.current)   # scoreboard hidden: goal banner?
-        if r is None and p is None and f is None:
+        b = None
+        cur = self.tracker.current
+        if r is None and p is None and f is None and cur is not None:
+            b = self._read_banner(cur)           # scoreboard hidden: goal banner?
+        self._handle(now, self.tracker.feed(now, r, p, f, goal=b.score if b else None))
+        if cur is not None and self.tracker.current is cur and r is None and p is None and f is None:
+            self._check_banner(cur, b)
+        if r is None and p is None and f is None and b is None:
             self._debug_snapshot(now, "in-match-unread" if self.tracker.current else "unknown")
         self._publish(now)
         return 1.0

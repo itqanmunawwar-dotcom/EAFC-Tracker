@@ -517,8 +517,8 @@
         <i>Today's matches</i>), run this there with the tracker closed:<code class="cmd" id="del-cmd"></code></p>
     </div>
   </section>
-  <footer>Recorded automatically from the scoreboard · 3 pts win, 1 draw · matches with no player picked don't count ·
-    a rage quit is blamed on whoever was losing when the match was abandoned</footer>
+  <footer>Recorded automatically from the scoreboard and goal banners · 3 pts win, 1 draw · only matches played
+    with both players picked count · a rage quit is blamed on whoever was losing when the match was abandoned</footer>
 </main>
 <div id="cheer" role="status"></div>
 <script src="config.js"></script>
@@ -1336,12 +1336,15 @@ function liveSide(name, code, team, lead) {
     <small>${esc(sub)}</small></div>`;
 }
 
+const FT_SHOW_S = 60;
 function renderLive() {
   if (tab !== "live") return;
   const el = $("live-content");
   if (!live && liveErr) { el.innerHTML = `<div class="error" style="margin-top:18px">${esc(liveErr)}</div>`; return; }
   const L = live;
-  if (!L || L.status === "idle" || !L.match_id) {
+  // a finished match shows "Full time" for a minute, then the tab goes back to "Nothing on"
+  const over = L && L.status === "ended" && ago(L.updated_at) >= FT_SHOW_S;
+  if (!L || L.status === "idle" || !L.match_id || over) {
     el.innerHTML = `<div class="livecard"><span class="lstatus off">Nothing on</span>
       <p class="sub" style="margin:14px 0 4px">No match being played right now.</p>
       <p class="lfoot">This updates by itself when someone kicks off.</p></div>`;

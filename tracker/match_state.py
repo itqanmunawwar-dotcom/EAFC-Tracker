@@ -27,12 +27,15 @@ Rules (see the plan):
 """
 from __future__ import annotations
 
+import logging
 import uuid
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 
 from .scoreboard import Reading
+
+log = logging.getLogger("tracker")
 
 if TYPE_CHECKING:
     from .pens import Pens
@@ -115,6 +118,7 @@ class MatchTracker:
         self._pending: tuple | None = None
         self._pending_count = 0
         self._reopened = False             # current match was reopened for extra time
+        self._final_clash: tuple[int, int] | None = None   # results screen read != live score
 
     # -- helpers ---------------------------------------------------------
     def _confirm(self, key: tuple, needed: int) -> bool:
@@ -212,27 +216,63 @@ class MatchTracker:
         if m is None:
             self._pending, self._pending_count = None, 0
             return []
-        if not self._confirm(("final", f.score), self.s.final_confirm_frames):
+        live = (m.home_goals, m.away_goals)
+        if f.score is not None and f.score != live:
+            # The score comes from the scoreboard and goal banners only. The results
+            # screen must agree with it; a different read (3-2 read as 9-2) is a
+            # misread: ignore that frame and keep reading while the screen is up.
+            if self._final_clash != f.score:
+                log.warning("match results screen read %d-%d, live score is %d-%d: re-reading",
+                            *f.score, *live)
+            self._final_clash = f.score
+            # The screen itself is proof the match finished (not a quit), even if
+            # its score never agrees: then the live score is saved once it's gone.
+            if self._confirm(("final-clash",), self.s.final_confirm_frames) and not m.final_seen:
+                m.final_seen = True
+                if m is not self.current and m.ended_early:
+                    m.ended_early = False
+                    return [MatchEnded(m, amended=True)]
             return []
+        if not self._confirm(("final",), self.s.final_confirm_frames):
+            return []
+        if self._final_clash is not None:
+            log.info("match results screen now agrees: %d-%d", *live)
+        self._final_clash = None
         m.final_seen = True
-        changed = f.score is not None and f.score != (m.home_goals, m.away_goals)
-        if f.score is not None:
-            m.home_goals, m.away_goals = f.score
         if m is self.current:
             return self._end(ts)
-        if changed or m.ended_early:               # ended already: correct it
+        if m.ended_early:                          # ended already (scoreboard lost): it did finish
             m.ended_early = False
             return [MatchEnded(m, amended=True)]
         return []
 
+    def _feed_goal(self, ts: float, score: tuple[int, int]) -> list:
+        """The goal banner's score: the second source (with the scoreboard) that a
+        goal went in. A banner shows after one goal, so it must be the live score
+        plus exactly one goal for one side; anything else is a misread."""
+        cur = self.current
+        if cur is None:
+            return []
+        now = (cur.home_goals, cur.away_goals)
+        gain = [n - c for n, c in zip(score, now)]
+        cur.last_seen = ts                       # a goal banner: the match is still on
+        if sorted(gain) != [0, 1]:
+            self._pending, self._pending_count = None, 0
+            return []
+        if self._confirm(("banner",) + score, self.s.score_confirm_frames):
+            cur.home_goals, cur.away_goals = score
+        return []
+
     # -- public API ------------------------------------------------------
     def feed(self, ts: float, r: Reading | None, pens: Pens | None = None,
-             final: Final | None = None) -> list:
+             final: Final | None = None, goal: tuple[int, int] | None = None) -> list:
         """Process one poll. `ts` is seconds (monotonic or video time). `pens` (the
-        shootout board) and `final` (the MATCH RESULTS screen) are read only when
-        there is no scoreboard reading."""
+        shootout board), `final` (the MATCH RESULTS screen) and `goal` (the goal
+        banner's score) are read only when there is no scoreboard reading."""
         if r is None and final is not None:
             return self._feed_final(ts, final)
+        if r is None and goal is not None:
+            return self._feed_goal(ts, goal)
         if r is None and pens is not None:
             return self._feed_pens(ts, pens)
         cur = self.current
@@ -241,7 +281,8 @@ class MatchTracker:
             self._pending, self._pending_count = None, 0
             if cur is not None:
                 limit = (self.s.pens_gone_s if cur.home_pens is not None
-                         else self.s.full_time_gone_s if cur.max_minute >= self.s.full_time_minute
+                         else self.s.full_time_gone_s
+                         if cur.max_minute >= self.s.full_time_minute or cur.final_seen
                          else self.s.early_gone_s)
                 if ts - cur.last_seen >= limit:
                     return self._end(ts)

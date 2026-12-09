@@ -18,20 +18,26 @@ used to work out the teams.
    still choosing. If it settles on different teams from the last Match Preview, that
    preview is forgotten.
 2. **Match Preview**: **every** time it comes up it asks "Who's Man Utd? / Who's
-   Instituto?". The dropdowns are pre-filled with whoever had that team last time, and
-   the popup saves itself after 45 s. It never steals focus from the game, and the
-   tracker's own screenshots can't see it.
-3. **Kickoff**: never asks. The match takes the latest Match Preview's teams (in its
-   order: home, away) and players. If the popup is still open, its answer is applied
-   when it arrives. A rematch without a new preview keeps the same teams and players.
-   **Fallback, the goal banner**: only when no preview registered the match (or its
-   popup was left unanswered). The first goal banner gives the teams and asks who has
-   each. A match with no preview and no goals has no players: it's listed but doesn't
-   count.
+   Instituto?". The dropdowns are pre-filled with whoever had that team last time. Press
+   **Save**: if it's skipped or left for 45 s it closes and **that match doesn't count**. It never steals focus from the game, and the
+   tracker's own screenshots can't see it. When both sides pick the **same club**
+   (Arsenal v Arsenal) it asks "Who's Arsenal (home)?" and "Who's Arsenal (away)?".
+3. **Kickoff**: the first kickoff after Match Preview never asks: it takes the
+   preview's teams (left = home) and players. **Rematch** (straight to kickoff, no
+   preview) and **Restart** show a "Same players?" popup pre-filled with them: change
+   and Save if someone swapped; left alone for 45 s it keeps them. An answer that
+   arrives after full time never changes the finished match.
+   **Fallback, the goal banner**: only when no preview was seen at all. The first goal
+   banner gives the teams and asks who has each.
 4. **During the match**: the scoreboard is read once a second, and a score only changes
-   after 2 identical reads.
+   after 2 identical reads. The **goal banner** after each goal (`ENG [crest] 0 [ball] 1
+   [crest] MEX`) is the second source: 2 identical reads of it register the goal too,
+   but only if it's the live score plus exactly one goal (anything else is a misread).
 5. **End**: the **MATCH RESULTS** screen ends the match at once, and its big score (read
-   the same twice) is the final one, so a goal the scoreboard missed is still counted.
+   the same twice) confirms the score.
+   It never overrides the live score (scoreboard + banners): it's re-read while it's up
+   and the match ends at once when a read agrees. A read that never agrees (3-2 read as
+   "9-2") is logged and the live score is saved; the screen still proves full time.
    Without that screen, full time is 90'+ and the scoreboard gone for 45 s (so a goal replay in
    added time doesn't end it early); if MATCH RESULTS shows up within 3 minutes after, it
    still corrects the score. Extra time and penalties
@@ -39,7 +45,8 @@ used to work out the teams.
    ARS 10 ●●●`) is read; the full-time screen only says "(PENS)", so the last score on
    that board is the result, saved once the board has been gone for 30 s. If full time
    was already saved (the penalty kick selection screen takes a while), the same match is
-   updated with the pens score. **Rage quits and restarts count**, saved with the score at that moment.
+   updated with the pens score. **Quits (Pause > Quit Match, closing the game) and restarts count**, saved with the
+   score at that moment (a team menu showing while a match is on ends it right away).
    An "oops" 0-0 restart under 10' is dropped. Every match is between two friends: there
    is no CPU / AI handling.
 
@@ -121,7 +128,8 @@ player names in `config.example.yaml`.
      updated every few seconds, with their head-to-head. A red dot on the tab means a
      match is on, and the page opens on Live by itself if you visit during a match. It
      says *Paused* while the scoreboard is hidden (half time, pause menu, replays),
-     *Full time* when it ends, and *Signal lost* if the tracker goes quiet for 90 s.
+     *Full time* for a minute when it ends, then *Nothing on* again, and *Signal lost* if
+     the tracker goes quiet for 90 s.
    - **📊 Standings**: the table with form, head-to-head, and results.
    - **🏆 Awards**: the banter awards, in Malay, each with its number big on the card.
    - **👥 Players**: every player with their record and the teams they used (W-D-L with
@@ -139,7 +147,7 @@ player names in `config.example.yaml`.
 Standings: 3 points for a win, 1 for a draw, ranked by points, then goal difference,
 then goals scored. **A level game settled on penalties counts as a win for the shootout
 winner** (3 points, W in form) and a loss for the other; goals stay as played (2-2), shown
-as *2 – 2 · pens 4–3*. Matches where nobody picked a player are listed but don't count.
+as *2 – 2 · pens 4–3*.
 *Undo last match* in the tray hides the match on the page too.
 
 **Awards** (follow the Period filter, in local Malay slang): Tengah Panas Weh

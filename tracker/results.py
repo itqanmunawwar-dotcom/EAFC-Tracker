@@ -60,11 +60,17 @@ def read_score(img: Image.Image) -> tuple[int, int] | None:
     dash_x = (dashes[0][1] + dashes[0][3]) / 2
     left = [d for d in digits if d[3] < dash_x]
     right = [d for d in digits if d[1] > dash_x]
+    return digit_pair(left, right, a.shape)
+
+
+def digit_pair(left: list, right: list, shape: tuple[int, int]) -> tuple[int, int] | None:
+    """OCR two numbers from their digit blobs (1-2 per side) as a clean line.
+    Also used for the goal banner's score."""
     if not (1 <= len(left) <= 2 and 1 <= len(right) <= 2):
         return None
     parts = []
     for side in (left, right):
-        crop = Image.fromarray(_respace(side, a.shape))
+        crop = Image.fromarray(_respace(side, shape))
         parts.append(crop.resize((max(1, round(crop.width * TEXT_H / crop.height)), TEXT_H)))
     line = Image.new("L", (sum(p.width for p in parts) + GAP * 3, TEXT_H * 2), 255)
     x = GAP
@@ -72,8 +78,8 @@ def read_score(img: Image.Image) -> tuple[int, int] | None:
         line.paste(p, (x, TEXT_H // 2))
         x += p.width + GAP
     # Windows OCR often returns nothing for a short line of lone digits; a 3x
-    # upscale usually works, and the gap may be lost ("62"): one digit per side
-    # is known from the blobs, so split by the counts.
+    # upscale usually works, and the gap may be lost ("62"): the digit count per
+    # side is known from the blobs, so split by the counts.
     n_left, n_right = len(left), len(right)
     m = None
     for scale in (3, 4, 2):

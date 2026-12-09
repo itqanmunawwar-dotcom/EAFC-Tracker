@@ -50,7 +50,7 @@ LAYOUTS: dict[str, dict[str, Box]] = {
                            "clock": (84, 104, 164, 128)},
 }
 ORDER = ("home", "hs", "as", "away", "clock")
-THIN_STEPS = (40, 30, 55)   # clock retries when blurry digits don't read (see _candidates)
+THIN_STEPS = (40, 30, 55)   # retries when blurry digits don't read (see _candidates)
 NO_TEAM = "?"
 # Every layout's boxes fit inside this top-left part of the screen (fractions of
 # width/height), so the live app only grabs this corner each second.
@@ -257,13 +257,14 @@ def clean_field(img: Image.Image, kind: str = "team", thin: int = 0) -> Image.Im
 def compose(frame: Image.Image, layout: dict[str, Box],
             cache: dict | None = None,
             screen_size: tuple[int, int] | None = None,
-            thin_clock: int = 0) -> Image.Image | None:
+            thin: int = 0) -> Image.Image | None:
     """Build the clean one-line scoreboard. `cache` (any dict, kept between calls)
     skips re-cleaning fields whose pixels haven't changed: team codes and scores
     stay the same for minutes, so usually only the clock is processed.
 
     `frame` may be just the top-left corner of the screen (it must start at 0,0);
-    pass the real `screen_size` then, since boxes scale with the full screen."""
+    pass the real `screen_size` then, since boxes scale with the full screen.
+    `thin` (see _candidates) applies to the score and clock digits only."""
     size = screen_size or frame.size
     parts = []
     for name in ORDER:
@@ -271,18 +272,18 @@ def compose(frame: Image.Image, layout: dict[str, Box],
             continue
         kind = "team" if name in ("home", "away") else "score" if name in ("hs", "as") else "clock"
         crop = frame.crop(_scale(layout[name], size))
-        thin = thin_clock if kind == "clock" else 0
+        cut = thin if kind != "team" else 0
         if cache is not None:
-            key = (id(layout), name, thin)
+            key = (id(layout), name, cut)
             g = np.asarray(crop.convert("L"), dtype=np.int16)
             hit = cache.get(key)
             if hit is not None and hit[0].shape == g.shape and np.abs(hit[0] - g).mean() < 4:
                 f = hit[1]
             else:
-                f = clean_field(crop, kind, thin)
+                f = clean_field(crop, kind, cut)
                 cache[key] = (g, f)
         else:
-            f = clean_field(crop, kind, thin)
+            f = clean_field(crop, kind, cut)
         if f is None:
             return None                       # a field is blank: no scoreboard here
         parts.append(f)
@@ -301,9 +302,10 @@ _TEAM = r"([A-Za-z0-9]{2,4})"
 
 
 def _head_ok(text: str, has_teams: bool) -> bool:
-    """Do the line's teams and score parse (whatever the clock reads as)?"""
+    """Is this line worth a second try? With team codes: the codes read (the digits
+    may not: a blurry "2" reads as "a"). Without: the two scores read."""
     text = " ".join(text.split())
-    head = rf"^{_TEAM}\s+{_NUM}\s+{_NUM}\s+{_TEAM}\s" if has_teams else rf"^{_NUM}\s+{_NUM}\s"
+    head = rf"^{_TEAM}\s+\S+\s+\S+\s+{_TEAM}\s" if has_teams else rf"^{_NUM}\s+{_NUM}\s"
     return re.match(head, text + " ") is not None
 
 
@@ -328,7 +330,7 @@ def parse_line(text: str, has_teams: bool) -> Reading | None:
         home, hs, as_, away, mm, ss = g
         home = home.upper().translate(_LETTER_FIX)
         away = away.upper().translate(_LETTER_FIX)
-        if not (home.isalpha() and away.isalpha()) or home == away:
+        if not (home.isalpha() and away.isalpha()):      # same code twice = a mirror match
             return None
     else:
         hs, as_, mm, ss = g
@@ -370,10 +372,11 @@ class ScoreboardReader:
             text = ocr.read_text(line, scale=1)
             r = parse_line(text, has_teams)
             if (r is None or r.minute is None) and _head_ok(text, has_teams):
-                # Teams and score read but not the clock: blurry digits (video), try
-                # a thinner cut of the clock only. Costs one extra OCR on such frames.
+                # Looks like this board but the digits didn't read: blurry video fills
+                # the holes of bold digits, so retry with thinner cuts of the score and
+                # clock. Costs up to 3 extra OCRs, only on such frames.
                 for d in THIN_STEPS:
-                    thin = compose(frame, layout, self._cache, screen_size, thin_clock=d)
+                    thin = compose(frame, layout, self._cache, screen_size, thin=d)
                     r2 = parse_line(ocr.read_text(thin, scale=1), has_teams) if thin else None
                     if r2 and r2.minute is not None:
                         r = r2

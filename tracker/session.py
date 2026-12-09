@@ -1,4 +1,5 @@
-"""Who plays which team. The popup always asks, per team: "Who's Spurs?".
+"""Who plays which team. The popup always asks, per side: "Who's Spurs?" (with
+"(home)" / "(away)" added when both sides picked the same club).
 
 Match Preview is the ONE source of truth for teams and players. The scoreboard
 only says when a match starts and ends and what the score is: its codes (MUN,
@@ -9,13 +10,15 @@ TOT) are never used to work out who is playing.
   that preview is out of date and is forgotten.
 * Match Preview: ALWAYS asks, once each time the screen comes up; answers
   already given for those teams are the defaults.
-* Kickoff NEVER asks. It takes the latest Match Preview's teams (preview order
-  = home, away) and players. A popup still open is fine: its answer is applied
-  when it arrives. The same preview keeps applying to later kickoffs (rematches)
-  until another Select Teams / Match Preview pair is seen.
-* No preview -> no teams, no players: the first goal banner names the teams and
-  asks who has each (engine._check_banner).
-* A restart keeps everything from the match it restarted.
+* The first kickoff after a preview never asks. It takes the preview's teams
+  (preview order = home, away) and players. A popup still open is fine: its
+  answer is applied when it arrives (to matches not over yet).
+* Popup Skipped or left 45 s: those players stay empty and the match isn't
+  counted. Answers never change a match that has already ended.
+* Rematch (no new preview) and Restart keep the same teams and players, and the
+  engine shows a confirm popup pre-filled with them (start_kind tells which).
+* No preview at all -> no teams, no players: the first goal banner names the
+  teams and asks who has each (engine._check_banner).
 Every match is two friends: there is no CPU / AI handling.
 """
 from __future__ import annotations
@@ -43,7 +46,7 @@ class Pair:
 class Session:
     def __init__(self):
         self.pair: Pair | None = None
-        self.answers: dict[str, str] = {}          # team -> player, for the current pair
+        self.answers: dict[str, str] = {}          # "home"/"away" -> player, for the current pair
         self.awaiting: tuple[str, str] | None = None   # pair with a popup still open
         self._candidate: tuple[str, str] | None = None
         self._streak = 0
@@ -52,6 +55,7 @@ class Session:
         self._played_since_ask = False
         self._since_ask: list[Match] = []
         self._matches: dict[str, Match] = {}
+        self.start_kind = "none"                   # last kickoff: first / rematch / restart / none
 
     # -- menus -----------------------------------------------------------
     def on_menu(self, mt: menus.MenuTeams) -> Pair | None:
@@ -78,7 +82,7 @@ class Session:
         return self.pair
 
     def answer(self, pair_key: tuple[str, str], answers: dict[str, str]) -> list[Match]:
-        """Popup answers {team: player}. Returns matches that changed (to re-save)."""
+        """Popup answers {"home"/"away": player}. Returns matches that changed (to re-save)."""
         if self.awaiting == pair_key:
             self.awaiting = None
         if self._asked != pair_key:
@@ -86,10 +90,11 @@ class Session:
         self.answers.update({t: p for t, p in answers.items() if p})
         changed = []
         for m in self._since_ask:
+            if m.ended_at is not None:
+                continue                           # over already: answers are for the next kickoff
             for side in ("home", "away"):
-                team = getattr(m, f"{side}_team_name")
-                if team in self.answers:
-                    setattr(m, f"{side}_player", self.answers[team])
+                if side in self.answers:
+                    setattr(m, f"{side}_player", self.answers[side])
                     changed.append(m)
         return list({m.id: m for m in changed}.values())
 
@@ -104,6 +109,7 @@ class Session:
         self._matches[m.id] = m
         prev = self._matches.get(m.restart_of) if m.restart_of else None
         if prev is not None:
+            self.start_kind = "restart"
             for f in ("home_player", "away_player", "home_team_name", "away_team_name"):
                 setattr(m, f, getattr(prev, f))
             if prev in self._since_ask:
@@ -112,12 +118,14 @@ class Session:
 
         p = self.pair                              # latest Match Preview, if still current
         if p is None:
+            self.start_kind = "none"
             return ["home", "away"]                # goal banner will name the teams and ask
+        self.start_kind = "rematch" if self._played_since_ask else "first"
         teams = [p.home_team, p.away_team]
         need = []
         for side, team in zip(("home", "away"), teams):
             setattr(m, f"{side}_team_name", team)
-            player = self.answers.get(team)
+            player = self.answers.get(side)
             setattr(m, f"{side}_player", player)
             if player is None:
                 need.append(side)
@@ -127,6 +135,21 @@ class Session:
             return []                              # the open popup will fill them in
         return need
 
+    @property
+    def preview_seen(self) -> bool:
+        """A Match Preview names the current teams (so the goal banner never asks)."""
+        return self.pair is not None
+
     def set_player(self, m: Match, side: str, player: str) -> None:
         """Banner popup answer."""
         setattr(m, f"{side}_player", player)
+
+    def confirm(self, m: Match, answers: dict[str, str]) -> None:
+        """Restart / rematch confirm popup: the players as picked (missing = none).
+        They also become the defaults for the next rematch."""
+        if m.ended_at is not None:
+            return
+        for side in ("home", "away"):
+            setattr(m, f"{side}_player", answers.get(side) or None)
+        if m in self._since_ask:
+            self.answers = {s: p for s, p in answers.items() if p}

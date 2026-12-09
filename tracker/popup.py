@@ -151,9 +151,10 @@ class Popup:
         if self.win is None:
             return
         if self.remaining <= 0:
-            self.close(True)
+            self.close(self.req.timeout_saves)     # Match Preview: same as Skip (not counted)
             return
-        self.timer.configure(text=f"Saves automatically in {self.remaining}s")
+        self.timer.configure(text=f"Keeps these in {self.remaining}s" if self.req.timeout_saves
+                             else f"Closes in {self.remaining}s · not counted if unanswered")
         self.remaining -= 1
         self.win.after(1000, self.tick)
 

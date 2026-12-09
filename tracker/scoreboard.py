@@ -64,7 +64,7 @@ def parse(text: str) -> Reading | None:
         return None
     home = m.group("home").upper().translate(_LETTER_FIX)
     away = m.group("away").upper().translate(_LETTER_FIX)
-    if not (home.isalpha() and away.isalpha()) or home == away:
+    if not (home.isalpha() and away.isalpha()):          # same code twice = a mirror match
         return None
     try:
         hg = int(m.group("hg").translate(_DIGIT_FIX))

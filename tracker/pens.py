@@ -93,7 +93,7 @@ def read_image(corner: Image.Image, screen_w: int) -> Pens | None:
         return None
     home, hs, as_, away = m.groups()
     home, away = home.upper().translate(_LETTER_FIX), away.upper().translate(_LETTER_FIX)
-    if not (home.isalpha() and away.isalpha()) or home == away:
+    if not (home.isalpha() and away.isalpha()):          # same code twice = a mirror match
         return None
     try:
         hp, ap = int(hs.translate(_DIGIT_FIX)), int(as_.translate(_DIGIT_FIX))
