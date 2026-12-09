@@ -130,22 +130,31 @@ player names in `config.example.yaml`.
 2. GitHub repo → **Settings → Pages → Build and deployment**: Source *Deploy from a
    branch*, branch `main`, folder **`/docs`**. Save.
 3. After a minute it's live at `https://<user>.github.io/<repo>/`. It refreshes every
-   minute and has five tabs:
+   minute and has six tabs:
    - **📺 Live**: the match being played right now: players, teams, score and minute,
      updated every few seconds, with their head-to-head. A red dot on the tab means a
      match is on, and the page opens on Live by itself if you visit during a match. It
      says *Paused* while the scoreboard is hidden (half time, pause menu, replays),
      *Full time* for a minute when it ends, then *Nothing on* again, and *Signal lost* if
-     the tracker goes quiet for 90 s.
-   - **📊 Standings**: the table with form, head-to-head, and results.
-   - **🏆 Awards**: the banter awards, in Malay, each with its number big on the card.
-   - **👥 Players**: every player with their record and the teams they used (W-D-L with
-     each, all time). *Manage* (with the PIN) adds, renames and removes players.
+     the tracker goes quiet for 90 s. **📺 TV mode** fills the screen with a big score for
+     a TV or second screen, and keeps it awake where the browser allows (Esc or *Exit* to leave).
+   - **📊 Standings**: the table with form, head-to-head, and results. **💬 Share recap**
+     writes a message for the group chat about the period on screen (champion, clown,
+     worst beating, rage quits and the table, with a link to that period). Edit it, then
+     *Copy* or *Share*.
+   - **🏆 Awards**: the banter awards, in Malay, each with its number big on the card, then
+     the **🧾 Hutang Teh Tarik** list and the **Dinding Malu** (both all time).
+   - **🥊 Musuh**: pick two players for their full record against each other: wins,
+     goals, biggest win each way, rage quits, the last five games and a verdict. It opens
+     on the two who have played each other most.
+   - **👥 Players**: every player's card with their record, the teams they used (W-D-L with
+     each, all time) and their **🎖️ Lencana**. *Manage* (with the PIN) adds, renames and
+     removes players and sets their photo.
    - **🗑️ Delete data**: delete matches (asks for the PIN).
 
-   Player pictures go in `docs/photos/` (see the README there). The worst player of the
-   last session wears a 🤡 until the next one, every result gets a line of commentary, the
-   Live tab celebrates goals, and Awards ends with the **Dinding Malu** (worst defeats ever).
+   Player pictures: *Manage* → *📷 Photo* on the Players tab, or a file in `docs/photos/`
+   (see the README there). The worst player of the last session wears a 🤡 until the next
+   one, every result gets a line of commentary, and the Live tab celebrates goals.
 
    On the first two tabs, the **Period** filter picks what they cover: last session, a
    session day, this week, last week, last 7 days, a month, last 30 days, custom dates, or
@@ -166,6 +175,29 @@ goals per game), Gol Lubang Jamban (most conceded per game), Tembok Batu (clean 
 Raja Seri (draws), Setia Sampai Mampus (same team most often), and Kaki Pilih Team (best
 win rate with a team). The screen doesn't show who quit, so **a rage quit is blamed on whoever was
 losing** when the match was abandoned. If it was level, nobody is.
+
+**Hutang Teh Tarik**: every session with 3+ matches has a clown (fewest points per game,
+then goal difference per game, among players with 2+ games; nobody if everyone is level),
+and each clown owes the group a round. The list counts every player's rounds, all time.
+It can't mark a round as paid.
+
+**Lencana** (badges, all time). Good: 🎖️ Veteran (50 games), 👑 Menang 5 berturut (5 wins
+in a row), 🎰 50 gol, 🎯 5 gol satu game, 🧱 5 clean sheet, 🥅 Raja penalti (won a
+shootout), 🏆 Juara 3 sesi (won 3 sessions outright). Shameful: ⚰️ Kena belasah 5 gol
+(lost by 5+), 💩 Kalah 5 berturut, 🏳️ Pernah koyak (a rage quit while losing), 🤡 Badut
+tetap (clown 3+ times). Tap or hover a badge to see why it was given.
+
+### Changing the page
+The page is a React app in `web/`, built into `docs/` (which GitHub Pages serves). Needs
+[Node.js](https://nodejs.org/) 20+.
+```powershell
+cd web
+npm ci            # once, and after package.json changes
+npm run dev       # test it at the address it prints (uses docs/config.js)
+npm run build     # writes docs/index.html and docs/assets/: commit those too
+```
+The new parts live in `web/src/lib/extras.ts` (Musuh, recap, Lencana, Teh Tarik) and
+`web/src/components/` (`RivalTab`, `RecapButton`, `TvMode`).
 
 ## Players and deleting matches
 On the page, **Players → 🔒 Manage** asks once for the group PIN (it can be remembered
