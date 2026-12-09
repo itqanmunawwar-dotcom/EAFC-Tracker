@@ -2,7 +2,9 @@ import { useEffect, useRef, useState } from "react";
 
 interface PhotoCropModalProps {
   playerName: string;
-  file: File;
+  file?: File | null;
+  imageUrl?: string | null;
+  onChangePhoto: () => void;
   onCancel: () => void;
   onSave: (blob: Blob) => Promise<void>;
 }
@@ -10,7 +12,14 @@ interface PhotoCropModalProps {
 const VIEW_SIZE = 260;
 const OUT_SIZE = 256;
 
-export function PhotoCropModal({ playerName, file, onCancel, onSave }: PhotoCropModalProps) {
+export function PhotoCropModal({
+  playerName,
+  file,
+  imageUrl,
+  onChangePhoto,
+  onCancel,
+  onSave,
+}: PhotoCropModalProps) {
   const [src, setSrc] = useState("");
   const [nat, setNat] = useState<{ w: number; h: number } | null>(null);
   const [zoom, setZoom] = useState(1);
@@ -27,15 +36,24 @@ export function PhotoCropModal({ playerName, file, onCancel, onSave }: PhotoCrop
   } | null>(null);
 
   useEffect(() => {
-    const url = URL.createObjectURL(file);
-    setSrc(url);
-    return () => URL.revokeObjectURL(url);
-  }, [file]);
+    setNat(null);
+    setZoom(1);
+    setOffset({ x: 0, y: 0 });
+    setErr("");
+    if (file) {
+      const url = URL.createObjectURL(file);
+      setSrc(url);
+      return () => URL.revokeObjectURL(url);
+    }
+    setSrc(imageUrl || "");
+  }, [file, imageUrl]);
 
   const baseScale = nat ? Math.max(VIEW_SIZE / nat.w, VIEW_SIZE / nat.h) : 1;
   const scale = baseScale * zoom;
   const dispW = nat ? nat.w * scale : VIEW_SIZE;
   const dispH = nat ? nat.h * scale : VIEW_SIZE;
+  const imgLeft = (VIEW_SIZE - dispW) / 2 + offset.x;
+  const imgTop = (VIEW_SIZE - dispH) / 2 + offset.y;
 
   function clampOffset(x: number, y: number, z = zoom) {
     if (!nat) return { x: 0, y: 0 };
@@ -92,12 +110,7 @@ export function PhotoCropModal({ playerName, file, onCancel, onSave }: PhotoCrop
       if (!ctx) throw new Error("Could not process image.");
 
       const ratio = OUT_SIZE / VIEW_SIZE;
-      const drawW = dispW * ratio;
-      const drawH = dispH * ratio;
-      const drawX = (OUT_SIZE - drawW) / 2 + offset.x * ratio;
-      const drawY = (OUT_SIZE - drawH) / 2 + offset.y * ratio;
-
-      ctx.drawImage(img, drawX, drawY, drawW, drawH);
+      ctx.drawImage(img, imgLeft * ratio, imgTop * ratio, dispW * ratio, dispH * ratio);
 
       const blob = await new Promise<Blob>((resolve, reject) => {
         canvas.toBlob(
@@ -147,6 +160,7 @@ export function PhotoCropModal({ playerName, file, onCancel, onSave }: PhotoCrop
               ref={imgRef}
               src={src}
               alt=""
+              crossOrigin="anonymous"
               draggable={false}
               onLoad={(e) => {
                 const el = e.currentTarget;
@@ -157,7 +171,7 @@ export function PhotoCropModal({ playerName, file, onCancel, onSave }: PhotoCrop
               style={{
                 width: dispW,
                 height: dispH,
-                transform: `translate(${offset.x}px, ${offset.y}px)`,
+                transform: `translate(${imgLeft}px, ${imgTop}px)`,
               }}
             />
           )}
@@ -180,6 +194,15 @@ export function PhotoCropModal({ playerName, file, onCancel, onSave }: PhotoCrop
         {err && <div className="msg bad">{err}</div>}
 
         <div className="crop-actions">
+          <button
+            type="button"
+            className="btn ghost sm"
+            style={{ marginRight: "auto" }}
+            onClick={onChangePhoto}
+            disabled={saving}
+          >
+            Change photo
+          </button>
           <button type="button" className="btn ghost sm" onClick={onCancel} disabled={saving}>
             Cancel
           </button>

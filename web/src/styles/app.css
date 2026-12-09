@@ -796,11 +796,12 @@
     cursor: grab;
     touch-action: none;
     user-select: none;
-    display: grid;
-    place-items: center;
   }
   .crop-stage:active { cursor: grabbing; }
   .crop-stage img {
+    position: absolute;
+    left: 0;
+    top: 0;
     max-width: none;
     pointer-events: none;
     will-change: transform;

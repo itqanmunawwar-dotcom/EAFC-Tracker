@@ -35,6 +35,11 @@ function notify(): void {
   listeners.forEach((fn) => fn());
 }
 
+export function getPlayerPhoto(name: string): string {
+  const slug = slugOf(name);
+  return slug ? cache[slug] || "" : "";
+}
+
 export function setPlayerPhoto(name: string, dataUrl: string | null): void {
   const slug = slugOf(name);
   if (!slug) return;

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { BadutInfo, Match, Outcome, Player } from "../types";
 import { buildTeamKeys, counts, isoLocal, outcome, shortDay } from "../lib/stats";
+import { getPlayerPhoto } from "../lib/photos";
 import { PlayerCard, type CardTier, type PlayerCardStats } from "./PlayerCard";
 import { PhotoCropModal } from "./PhotoCropModal";
 
@@ -38,7 +39,9 @@ export function PlayersTab({
   const [armedRemove, setArmedRemove] = useState<string | null>(null);
   const [armedMerge, setArmedMerge] = useState<string | null>(null);
   const [uploadingFor, setUploadingFor] = useState<string | null>(null);
-  const [cropJob, setCropJob] = useState<{ name: string; file: File } | null>(null);
+  const [cropJob, setCropJob] = useState<{ name: string; file?: File; imageUrl?: string } | null>(
+    null
+  );
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const timerRef = useRef<number | null>(null);
 
@@ -365,8 +368,13 @@ export function PlayersTab({
                       <button
                         className="btn ghost sm"
                         onClick={() => {
-                          setUploadingFor(p.name);
-                          fileInputRef.current?.click();
+                          const existing = getPlayerPhoto(p.name);
+                          if (existing) {
+                            setCropJob({ name: p.name, imageUrl: existing });
+                          } else {
+                            setUploadingFor(p.name);
+                            fileInputRef.current?.click();
+                          }
                         }}
                       >
                         📷 Photo
@@ -422,6 +430,11 @@ export function PlayersTab({
         <PhotoCropModal
           playerName={cropJob.name}
           file={cropJob.file}
+          imageUrl={cropJob.imageUrl}
+          onChangePhoto={() => {
+            setUploadingFor(cropJob.name);
+            fileInputRef.current?.click();
+          }}
           onCancel={() => setCropJob(null)}
           onSave={handleCropSave}
         />
