@@ -829,3 +829,81 @@
     justify-content: flex-end;
     gap: 8px;
   }
+
+  /* ---------- share recap ---------- */
+  dialog.sheet { --sheet: #f3fbff; background: var(--sheet); color: var(--fg); border: 1px solid var(--glass-edge);
+                 border-radius: 18px; padding: 18px; width: min(440px, calc(100vw - 32px));
+                 box-shadow: 0 20px 60px rgba(0,20,50,.5); }
+  dialog.sheet::backdrop { background: rgba(0,20,45,.55); }
+  dialog.sheet h2 { margin: 0 0 10px; text-shadow: none; }
+  dialog.sheet textarea { display: block; width: 100%; height: 280px; resize: vertical; font: inherit; font-size: 16px;
+                          padding: 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg);
+                          color: var(--fg); margin-bottom: 10px; }
+  dialog.sheet .msg { margin-top: 8px; }
+
+  /* ---------- musuh ketat ---------- */
+  .rpick { display: flex; gap: 10px; align-items: flex-end; }
+  .rpick .field { flex: 1 1 0; }
+  .filter.rpick .field select { width: 100%; min-width: 0; }
+  .vs { padding: 20px 16px; }
+  .vs .lrow { margin: 0 0 14px; }
+  .vs .lside .av.lg, .vs .lside .avw.lg { margin: 0 auto 8px; }
+  .vs-boom { font-size: 34px; }
+  .vs-wins { font-size: 44px; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; }
+  .vs-split { display: flex; height: 12px; border-radius: 12px; overflow: hidden; gap: 2px; }
+  .vs-split .x { background: var(--gel-blue); } .vs-split .d { background: var(--gel-amber); } .vs-split .y { background: var(--gel-red); }
+  .vs-verdict { margin: 14px 0 4px; font-weight: 700; overflow-wrap: anywhere; }
+  .vs-tale { margin: 14px 0 0; display: grid; grid-template-columns: 1fr auto 1fr; gap: 10px 12px; font-size: 14px; align-items: center; }
+  .vs-tale > span { color: var(--muted); font-size: 12px; }
+  .vs-tale > b { font-variant-numeric: tabular-nums; }
+
+  /* ---------- hutang teh tarik ---------- */
+  .debts { padding: 4px 0; }
+  .debt { display: flex; align-items: center; gap: 10px; padding: 10px 14px; }
+  .debt + .debt { border-top: 1px solid var(--line); }
+  .debt-who { flex: 1; min-width: 0; }
+  .debt-who b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .debt-who small { color: var(--muted); font-size: 12px; }
+  .debt-cups { font-size: 15px; letter-spacing: -2px; white-space: nowrap; }
+  .debt strong { font-size: 22px; font-weight: 800; min-width: 28px; text-align: right; font-variant-numeric: tabular-nums; }
+  .debt-note { margin: 6px 14px 8px; }
+  @media (max-width: 380px) { .debt-cups { display: none; } }
+
+  /* ---------- lencana ---------- */
+  .lencana { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+  .lchip { font-size: 12px; padding: 2px 8px; border-radius: 999px; white-space: nowrap; color: #6a4b00;
+           background: linear-gradient(#fff6d3, #ffe08a); border: 1px solid rgba(201,138,0,.45); }
+  .lchip.shame { color: #8a2a22; background: linear-gradient(#fff0ee, #ffd3cd); border-color: rgba(221,59,51,.4); }
+
+  /* ---------- tv mode ---------- */
+  .livecard { position: relative; }
+  .tv-open { position: absolute; top: 12px; right: 12px; }
+  @media (max-width: 420px) { .tv-open { position: static; display: block; margin: 0 auto 10px; } }
+  .tv { position: fixed; inset: 0; z-index: 20; display: flex; flex-direction: column; align-items: center;
+        justify-content: center; gap: 4vh; padding: 4vh 4vw; color: #fff; outline: none;
+        background: radial-gradient(120% 60% at 50% 115%, #1d6b45 0%, rgba(14,60,60,0) 50%),
+                    linear-gradient(180deg, #050d1f 0%, #0a1c38 40%, #124060 100%); }
+  .tv-x { position: absolute; top: 16px; right: 16px; }
+  .tv-state { font-size: clamp(18px, 4vmin, 44px); font-weight: 800; letter-spacing: .08em; text-transform: uppercase;
+              padding: .25em .8em; border-radius: 999px; background: rgba(255,255,255,.14); }
+  .tv-state.on { background: var(--gel-red); text-shadow: 0 1px 2px rgba(110,0,0,.5); }
+  .tv-row { display: grid; grid-template-columns: minmax(0,1fr) auto minmax(0,1fr); align-items: center; gap: 3vw; width: 100%; max-width: 1600px; }
+  .tv-side { text-align: center; min-width: 0; }
+  .tv-side .av.lg { width: clamp(64px, 18vmin, 220px); height: clamp(64px, 18vmin, 220px); margin: 0 auto 2vh; }
+  .tv-side b { display: block; font-size: clamp(20px, 6vmin, 80px); line-height: 1.1; overflow-wrap: anywhere; }
+  .tv-side small { display: block; font-size: clamp(14px, 3vmin, 36px); color: #a9cfec; margin-top: .3em; }
+  .tv-side.lead b { color: #8ff08f; }
+  .tv-score { font-size: clamp(64px, 26vmin, 360px); font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums;
+              letter-spacing: -.03em; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: .15em; }
+  .tv-score span { opacity: .5; }
+  .tv-score small { flex-basis: 100%; text-align: center; font-size: .18em; color: #ffc93d; letter-spacing: 0; }
+  @media (orientation: portrait) {
+    .tv-row { grid-template-columns: 1fr; gap: 3vh; }
+    .tv-row .tv-score { order: 0; } .tv-row .tv-side:first-child { order: -1; }
+  }
+
+  @media (prefers-color-scheme: dark) {
+    dialog.sheet { --sheet: #10294a; }
+    .lchip { color: #ffe08a; background: rgba(255,201,61,.14); border-color: rgba(255,201,61,.4); }
+    .lchip.shame { color: #ffb0a8; background: rgba(255,120,110,.14); border-color: rgba(255,133,123,.4); }
+  }

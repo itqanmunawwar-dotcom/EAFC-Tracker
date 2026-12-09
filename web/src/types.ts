@@ -55,7 +55,7 @@ export interface Player {
   photo_url?: string | null;
 }
 
-export type TabId = "live" | "standings" | "awards" | "players" | "delete";
+export type TabId = "live" | "standings" | "awards" | "rival" | "players" | "delete";
 
 export type FilterKind =
   | "session"

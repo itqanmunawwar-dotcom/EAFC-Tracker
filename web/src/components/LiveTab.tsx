@@ -1,3 +1,4 @@
+import { useState } from "react";
 import type { BadutInfo, LiveRow, Match } from "../types";
 import {
   FT_SHOW_S,
@@ -12,6 +13,7 @@ import {
   timeLabel,
 } from "../lib/stats";
 import { Avatar } from "./Avatar";
+import { TvMode } from "./TvMode";
 import { GoalTimeline } from "./GoalTimeline";
 
 interface LiveTabProps {
@@ -22,6 +24,7 @@ interface LiveTabProps {
 }
 
 export function LiveTab({ live, liveErr, all, badut }: LiveTabProps) {
+  const [tvOn, setTvOn] = useState(false);
   if (!live && liveErr) {
     return (
       <div className="error" style={{ marginTop: 18 }}>
@@ -45,6 +48,7 @@ export function LiveTab({ live, liveErr, all, badut }: LiveTabProps) {
   }
 
   const age = ago(L.updated_at);
+  const tv = tvOn ? <TvMode live={L} onClose={() => setTvOn(false)} /> : null;
   const stale = L.status === "playing" && age >= STALE_S;
   const min = Math.floor(L.minute || 0);
   const clock = L.went_to_pens ? "Penalties" : min > 90 ? `ET ${min}'` : `${min}'`;
@@ -119,7 +123,18 @@ export function LiveTab({ live, liveErr, all, badut }: LiveTabProps) {
 
   return (
     <>
+      {tv}
       <div className="livecard">
+        <button
+          type="button"
+          className="btn ghost sm tv-open"
+          onClick={() => {
+            setTvOn(true);
+            document.documentElement.requestFullscreen?.().catch(() => {});
+          }}
+        >
+          📺 TV mode
+        </button>
         {L.status === "ended" ? (
           <span className="lstatus ft">Full time</span>
         ) : stale ? (
