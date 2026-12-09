@@ -12,6 +12,7 @@ import {
   shootout,
   team,
   timeLabel,
+  type StandingsMode,
 } from "../lib/stats";
 import { GoalTimeline } from "./GoalTimeline";
 import { StandingsTable } from "./StandingsTable";
@@ -50,6 +51,7 @@ export function StandingsTab({
   onDeleteMatch,
 }: StandingsTabProps) {
   const [resPlayer, setResPlayer] = useState("");
+  const [tableMode, setTableMode] = useState<StandingsMode>("pts");
   const [shown, setShown] = useState(5);
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
   const [fixingId, setFixingId] = useState<string | null>(null);
@@ -171,14 +173,35 @@ export function StandingsTab({
 
       {(st.length > 0 || lmHere) && (
         <>
-          <h2>
-            Table {lmHere && <span className="livepill">LIVE</span>}
-          </h2>
+          <div className="sec-head">
+            <h2>
+              Table {lmHere && <span className="livepill">LIVE</span>}
+            </h2>
+            <div className="res-tools" role="group" aria-label="Standings ranking mode">
+              <button
+                type="button"
+                className={`btn sm${tableMode === "pts" ? "" : " ghost"}`}
+                aria-pressed={tableMode === "pts"}
+                onClick={() => setTableMode("pts")}
+              >
+                Cumulative
+              </button>
+              <button
+                type="button"
+                className={`btn sm${tableMode === "ppg" ? "" : " ghost"}`}
+                aria-pressed={tableMode === "ppg"}
+                onClick={() => setTableMode("ppg")}
+              >
+                Points / game
+              </button>
+            </div>
+          </div>
           <StandingsTable
             matches={periodMatches}
             liveMatch={lmHere}
             favourites={favourites}
             badut={badut}
+            mode={tableMode}
           />
         </>
       )}

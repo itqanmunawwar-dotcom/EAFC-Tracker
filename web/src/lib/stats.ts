@@ -191,7 +191,9 @@ export function getRange(F: FilterState, all: Match[], lm: Match | null): DateRa
 export const inRange = (m: Match, r: { from: string | null; to: string | null }) =>
   (!r.from || m.session_date >= r.from) && (!r.to || m.session_date <= r.to);
 
-export function buildTable(matches: Match[]): TableRow[] {
+export type StandingsMode = "pts" | "ppg";
+
+export function buildTable(matches: Match[], mode: StandingsMode = "pts"): TableRow[] {
   const t: Record<string, TableRow> = {};
   const row = (p: string): TableRow =>
     (t[p] ??= {
@@ -238,14 +240,24 @@ export function buildTable(matches: Match[]): TableRow[] {
       gd: s.gf - s.ga,
       fav: Object.entries(s.teams).sort((a, b) => b[1] - a[1])[0]?.[0] || "",
     }))
-    .sort((a, b) => b.pts - a.pts || b.gd - a.gd || b.gf - a.gf || a.name.localeCompare(b.name));
+    .sort((a, b) => {
+      if (mode === "ppg") {
+        const ppgDiff = (b.p ? b.pts / b.p : 0) - (a.p ? a.pts / a.p : 0);
+        if (Math.abs(ppgDiff) > 1e-9) return ppgDiff;
+      }
+      return b.pts - a.pts || b.gd - a.gd || b.gf - a.gf || a.name.localeCompare(b.name);
+    });
 }
 
-export function getMovement(ms: Match[], lm: Match | null): MovementInfo {
+export function getMovement(
+  ms: Match[],
+  lm: Match | null,
+  mode: StandingsMode = "pts"
+): MovementInfo {
   const ref = lm || ms.find(counts) || null;
-  const st = buildTable(lm ? [lm, ...ms] : ms);
+  const st = buildTable(lm ? [lm, ...ms] : ms, mode);
   if (!ref) return { st, before: null, ref: null, why: "" };
-  const before = buildTable(lm ? ms : ms.filter((m) => m !== ref)).map((s) => s.name);
+  const before = buildTable(lm ? ms : ms.filter((m) => m !== ref), mode).map((s) => s.name);
   return {
     st,
     before,
@@ -539,16 +551,6 @@ function bestEntry(entries: [string, number][], min = 1) {
   return { who: joint(ok.filter(([, v]) => v === top).map(([n]) => n)), value: top };
 }
 
-const run = (res: Outcome[], ok: (r: Outcome) => boolean) => {
-  let b = 0;
-  let c = 0;
-  for (const r of res) {
-    c = ok(r) ? c + 1 : 0;
-    b = Math.max(b, c);
-  }
-  return b;
-};
-
 const tail = (res: Outcome[], ok: (r: Outcome) => boolean) => {
   let c = 0;
   for (let i = res.length - 1; i >= 0 && ok(res[i]); i--) c++;
@@ -558,7 +560,11 @@ const tail = (res: Outcome[], ok: (r: Outcome) => boolean) => {
 export function getBanter(matches: Match[]): BanterCard[] {
   const games = matches.filter(counts).slice().reverse();
   if (games.length < 2) return [];
-  const per: Record<string, { res: Outcome[]; gf: number; ga: number; cs: number }> = {};
+  const FORM_WINDOW = 5;
+  const per: Record<
+    string,
+    { res: Outcome[]; gf: number; ga: number; cs: number; recent: { r: Outcome; gf: number; ga: number }[] }
+  > = {};
   const pairs: Record<string, { me: string; opp: string; W: number; D: number; L: number }> = {};
   const quits: Record<string, number> = {};
   const teams: Record<string, { me: string; tm: string; p: number; w: number }> = {};
@@ -566,7 +572,7 @@ export function getBanter(matches: Match[]): BanterCard[] {
   let thrash: { m: Match; margin: number } | null = null;
   let goalfest: { m: Match; total: number } | null = null;
 
-  const P = (n: string) => (per[n] ??= { res: [], gf: 0, ga: 0, cs: 0 });
+  const P = (n: string) => (per[n] ??= { res: [], gf: 0, ga: 0, cs: 0, recent: [] });
   for (const m of games) {
     const sides: [string, string, number, number, string, "home" | "away"][] = [
       [m.home_player!, m.away_player!, m.home_goals, m.away_goals, team(m, "home"), "home"],
@@ -579,6 +585,8 @@ export function getBanter(matches: Match[]): BanterCard[] {
       s.gf += gf;
       s.ga += ga;
       if (ga === 0) s.cs++;
+      s.recent.push({ r, gf, ga });
+      if (s.recent.length > FORM_WINDOW) s.recent.shift();
       const pr = (pairs[me + "\u0000" + opp] ??= { me, opp, W: 0, D: 0, L: 0 });
       pr[r]++;
       if (tm) {
@@ -599,8 +607,8 @@ export function getBanter(matches: Match[]): BanterCard[] {
     }
     const margin = Math.abs(m.home_goals - m.away_goals);
     const total = m.home_goals + m.away_goals;
-    if (!thrash || margin > thrash.margin) thrash = { m, margin };
-    if (!goalfest || total > goalfest.total) goalfest = { m, total };
+    if (!thrash || margin >= thrash.margin) thrash = { m, margin };
+    if (!goalfest || total >= goalfest.total) goalfest = { m, total };
   }
 
   const names = Object.keys(per);
@@ -615,6 +623,13 @@ export function getBanter(matches: Match[]): BanterCard[] {
   };
   const emo = (e: string, n: number) => " " + e.repeat(Math.min(n, 5));
 
+  const recentNames = names.filter((n) => per[n].recent.length >= 3);
+  const recentPpg = (n: string) => {
+    const rec = per[n].recent;
+    const pts = rec.reduce((acc, g) => acc + (g.r === "W" ? 3 : g.r === "D" ? 1 : 0), 0);
+    return Math.round((pts / rec.length) * 100) / 100;
+  };
+
   let x = bestEntry(E((s) => tail(s.res, W)), 2);
   add(
     x && {
@@ -622,7 +637,7 @@ export function getBanter(matches: Match[]): BanterCard[] {
       title: "Tengah Panas Weh",
       who: x.who,
       stat: x.value,
-      unit: "menang terkini",
+      unit: "menang berturut kini",
       detail: "Kemain padu, sape berani?",
       tone: "hot",
     }
@@ -634,43 +649,52 @@ export function getBanter(matches: Match[]): BanterCard[] {
       title: "Sejuk Beku",
       who: x.who,
       stat: x.value,
-      unit: "kalah terkini",
+      unit: "kalah berturut kini",
       detail: "Pergi minum teh tarik dulu.",
       tone: "cold",
     }
   );
-  x = bestEntry(E((s) => run(s.res, W)), 2);
+  x = bestEntry(
+    recentNames.map((n) => [n, recentPpg(n)]),
+    1.5
+  );
   add(
     x && {
       icon: "👑",
       title: "Raja Kampung",
       who: x.who,
-      stat: x.value,
-      unit: "menang berturut",
-      detail: "Semua kena cium kaki.",
+      stat: x.value.toFixed(2),
+      unit: `PPG (${FORM_WINDOW} game terkini)`,
+      detail: "Form paling padu sekarang.",
       tone: "hot",
     }
   );
-  x = bestEntry(E((s) => run(s.res, L)), 2);
-  add(
-    x && {
-      icon: "💩",
-      title: "Lumur Taik",
-      who: x.who + emo("💩", Math.min(x.value, 3)),
-      stat: x.value,
-      unit: "kalah berturut",
-      detail: "Hampeh, bau sampai sini.",
-      tone: "cold",
+  if (recentNames.length >= 2) {
+    const worstForm = recentNames
+      .map((n) => [n, recentPpg(n)] as [string, number])
+      .sort((a, b) => a[1] - b[1]);
+    const low = worstForm[0][1];
+    if (low <= 1) {
+      const tied = worstForm.filter(([, v]) => v === low).map(([k]) => k);
+      add({
+        icon: "💩",
+        title: "Lumur Taik",
+        who: tied.join(" & ") + emo("💩", 2),
+        stat: low.toFixed(2),
+        unit: `PPG (${FORM_WINDOW} game terkini)`,
+        detail: "Form merudum, bau sampai sini.",
+        tone: "cold",
+      });
     }
-  );
-  x = bestEntry(E((s) => run(s.res, U)), 3);
+  }
+  x = bestEntry(E((s) => tail(s.res, U)), 3);
   add(
     x && {
       icon: "🧿",
       title: "Pakai Tangkal Bomoh",
       who: x.who,
       stat: x.value,
-      unit: "game tak kalah",
+      unit: "game tak kalah kini",
       detail: "Konfem pakai ilmu.",
     }
   );
@@ -728,53 +752,62 @@ export function getBanter(matches: Match[]): BanterCard[] {
       detail: `${dayLabel(m.session_date)} · defend haprak.`,
     });
   }
-  const per2 = names.filter((n) => per[n].res.length >= 3);
-  const rate = (f: (s: (typeof per)[string]) => number): [string, number][] =>
-    per2.map((n) => [n, Math.round((f(per[n]) / per[n].res.length) * 10) / 10]);
+  const recentRate = (f: (g: { r: Outcome; gf: number; ga: number }) => number): [string, number][] =>
+    recentNames.map((n) => {
+      const rec = per[n].recent;
+      const sum = rec.reduce((acc, g) => acc + f(g), 0);
+      return [n, Math.round((sum / rec.length) * 10) / 10];
+    });
 
-  x = bestEntry(rate((s) => s.gf), 0.1);
+  x = bestEntry(recentRate((g) => g.gf), 0.1);
   add(
     x && {
       icon: "🎰",
       title: "Mesin Cetak Gol",
       who: x.who,
       stat: x.value.toFixed(1),
-      unit: "gol / game",
+      unit: `gol / game (${FORM_WINDOW} terkini)`,
       detail: "Defend korang tauhu.",
       tone: "hot",
     }
   );
-  x = bestEntry(rate((s) => s.ga), 0.1);
+  x = bestEntry(recentRate((g) => g.ga), 0.1);
   add(
     x && {
       icon: "🚽",
       title: "Gol Lubang Jamban",
       who: x.who,
       stat: x.value.toFixed(1),
-      unit: "bolos / game",
+      unit: `bolos / game (${FORM_WINDOW} terkini)`,
       detail: "Tong sampah pun lagi power.",
       tone: "cold",
     }
   );
-  x = bestEntry(E((s) => s.cs), 2);
+  x = bestEntry(
+    recentNames.map((n) => [n, per[n].recent.filter((g) => g.ga === 0).length]),
+    2
+  );
   add(
     x && {
       icon: "🧱",
       title: "Tembok Batu",
       who: x.who,
       stat: x.value,
-      unit: "clean sheet",
+      unit: `clean sheet (${FORM_WINDOW} terkini)`,
       detail: "Takkan lepas punya.",
     }
   );
-  x = bestEntry(E((s) => s.res.filter((r) => r === "D").length), 3);
+  x = bestEntry(
+    recentNames.map((n) => [n, per[n].recent.filter((g) => g.r === "D").length]),
+    2
+  );
   add(
     x && {
       icon: "🤝",
       title: "Raja Seri",
       who: x.who,
       stat: x.value,
-      unit: "seri",
+      unit: `seri (${FORM_WINDOW} terkini)`,
       detail: "Main selamat, penakut.",
     }
   );

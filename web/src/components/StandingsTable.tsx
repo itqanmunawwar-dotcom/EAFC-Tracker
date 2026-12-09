@@ -1,5 +1,5 @@
 import type { BadutInfo, Match } from "../types";
-import { getMoveDelta, getMovement } from "../lib/stats";
+import { getMoveDelta, getMovement, type StandingsMode } from "../lib/stats";
 import { Avatar } from "./Avatar";
 
 interface StandingsTableProps {
@@ -8,6 +8,7 @@ interface StandingsTableProps {
   favourites: Record<string, { team: string; p: number }>;
   badut: BadutInfo;
   compact?: boolean;
+  mode?: StandingsMode;
 }
 
 export function StandingsTable({
@@ -16,8 +17,9 @@ export function StandingsTable({
   favourites,
   badut,
   compact = false,
+  mode = "pts",
 }: StandingsTableProps) {
-  const mv = getMovement(matches, liveMatch);
+  const mv = getMovement(matches, liveMatch, mode);
   const st = mv.st;
   if (!st.length) return null;
 
@@ -38,7 +40,14 @@ export function StandingsTable({
             <th className={hide}>GF</th>
             <th className={hide}>GA</th>
             <th>GD</th>
-            <th>Pts</th>
+            {mode === "ppg" ? (
+              <>
+                <th className={hide}>Pts</th>
+                <th title="Points per game">PPG</th>
+              </>
+            ) : (
+              <th>Pts</th>
+            )}
             <th className={hide}>Form</th>
           </tr>
         </thead>
@@ -85,7 +94,14 @@ export function StandingsTable({
                 <td className={hide}>{s.gf}</td>
                 <td className={hide}>{s.ga}</td>
                 <td>{s.gd > 0 ? `+${s.gd}` : s.gd}</td>
-                <td className="pts">{s.pts}</td>
+                {mode === "ppg" ? (
+                  <>
+                    <td className={hide}>{s.pts}</td>
+                    <td className="pts">{(s.p ? s.pts / s.p : 0).toFixed(2)}</td>
+                  </>
+                ) : (
+                  <td className="pts">{s.pts}</td>
+                )}
                 <td className={hide}>
                   <span className="form">
                     {formSlice.map((r, k) => {
