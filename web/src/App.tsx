@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { FilterKind, FilterState, LiveRow, Match, Player, TabId } from "./types";
-import { fetchLiveRow, fetchMatches, fetchPlayers, getConfig, rpc } from "./lib/api";
+import { fetchLiveRow, fetchMatches, fetchPlayers, getConfig, rpc, uploadPlayerPhoto } from "./lib/api";
+import { setPlayerPhoto, syncPlayerPhotos } from "./lib/photos";
 import {
   STALE_S,
   addDays,
@@ -107,6 +108,7 @@ export function App() {
       const pl = await playersPromise;
       setAll(matches);
       setPlayers(pl);
+      syncPlayerPhotos(pl);
       setLoadErr("");
       setStatus(`Updated ${timeLabel(new Date().toISOString())}`);
     } catch (e) {
@@ -499,6 +501,16 @@ export function App() {
                 }}
                 onRemovePlayer={async (name) => {
                   await rpc(cfg.api, cfg.key, "remove_player", { player_name: name, pin });
+                  await load();
+                }}
+                onSetPhoto={async (name, blob) => {
+                  const publicUrl = await uploadPlayerPhoto(cfg.api, cfg.key, name, blob);
+                  setPlayerPhoto(name, publicUrl);
+                  await rpc(cfg.api, cfg.key, "set_player_photo", {
+                    player_name: name,
+                    photo_url: publicUrl,
+                    pin,
+                  });
                   await load();
                 }}
               />

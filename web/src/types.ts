@@ -52,6 +52,7 @@ export interface LiveRow {
 export interface Player {
   name: string;
   added_at: string;
+  photo_url?: string | null;
 }
 
 export type TabId = "live" | "standings" | "awards" | "players" | "delete";

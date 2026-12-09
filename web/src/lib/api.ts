@@ -38,10 +38,14 @@ export async function fetchMatches(api: string, key: string): Promise<Match[]> {
 
 export async function fetchPlayers(api: string, key: string): Promise<Player[] | null> {
   try {
-    const r = await fetch(`${api}/rest/v1/players?select=name,added_at&order=name`, {
+    const r = await fetch(`${api}/rest/v1/players?select=name,added_at,photo_url&order=name`, {
       headers: authHeaders(key),
     });
-    return r.ok ? await r.json() : null;
+    if (r.ok) return await r.json();
+    const fallback = await fetch(`${api}/rest/v1/players?select=name,added_at&order=name`, {
+      headers: authHeaders(key),
+    });
+    return fallback.ok ? await fallback.json() : null;
   } catch {
     return null;
   }
@@ -82,4 +86,30 @@ export async function rpc<T = unknown>(
     );
   }
   return data as T;
+}
+
+export const PHOTO_BUCKET = "player-photos";
+
+export async function uploadPlayerPhoto(
+  api: string,
+  key: string,
+  playerName: string,
+  blob: Blob
+): Promise<string> {
+  const slug = playerName.trim().toLowerCase().replace(/\s+/g, "-");
+  const path = `${encodeURIComponent(slug)}.jpg`;
+  const r = await fetch(`${api}/storage/v1/object/${PHOTO_BUCKET}/${path}`, {
+    method: "POST",
+    headers: {
+      ...authHeaders(key),
+      "Content-Type": "image/jpeg",
+      "x-upsert": "true",
+    },
+    body: blob,
+  });
+  if (!r.ok) {
+    const detail = await r.text().catch(() => "");
+    throw new Error(`Upload failed (HTTP ${r.status}): ${detail.slice(0, 160)}`);
+  }
+  return `${api}/storage/v1/object/public/${PHOTO_BUCKET}/${path}?v=${Date.now()}`;
 }

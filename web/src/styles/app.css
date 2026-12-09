@@ -353,6 +353,9 @@
   .tchip { background: linear-gradient(#fff, #eef7fd); border-color: #b7d8ef; color: #2f6690; border-radius: 999px; }
   .tchip.up { border-color: rgba(47,168,58,.55); } .tchip.down { border-color: rgba(221,59,51,.5); }
   .av img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: 1; }
+  .av.placeholder { background: rgba(148, 163, 184, .22); color: var(--muted); border: 1.5px dashed rgba(148, 163, 184, .65); text-shadow: none; }
+  .av.placeholder::after { display: none; }
+  .av-placeholder-icon { width: 48%; height: 48%; opacity: .75; }
   .av.sm { width: 28px; height: 28px; font-size: 12px; }
   .av.lg { width: 64px; height: 64px; font-size: 26px; margin: 0 auto 8px; }
   .who { display: flex; align-items: center; gap: 10px; min-width: 0; }

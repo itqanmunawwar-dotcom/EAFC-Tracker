@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { BadutInfo, Match, Outcome, Player } from "../types";
 import { buildTeamKeys, counts, isoLocal, outcome, shortDay } from "../lib/stats";
+import { resizePhotoBlob } from "../lib/photos";
 import { PlayerCard, type CardTier, type PlayerCardStats } from "./PlayerCard";
 
 interface PlayersTabProps {
@@ -13,6 +14,7 @@ interface PlayersTabProps {
   onAddPlayer: (name: string) => Promise<string>;
   onRenamePlayer: (from: string, to: string) => Promise<number>;
   onRemovePlayer: (name: string) => Promise<void>;
+  onSetPhoto: (name: string, blob: Blob) => Promise<void>;
 }
 
 export function PlayersTab({
@@ -25,6 +27,7 @@ export function PlayersTab({
   onAddPlayer,
   onRenamePlayer,
   onRemovePlayer,
+  onSetPhoto,
 }: PlayersTabProps) {
   const [newName, setNewName] = useState("");
   const [msg, setMsg] = useState<{ text: string; tone?: string }>({
@@ -34,6 +37,8 @@ export function PlayersTab({
   const [renameVal, setRenameVal] = useState("");
   const [armedRemove, setArmedRemove] = useState<string | null>(null);
   const [armedMerge, setArmedMerge] = useState<string | null>(null);
+  const [uploadingFor, setUploadingFor] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const timerRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -193,8 +198,39 @@ export function PlayersTab({
     }
   }
 
+  async function handlePhotoChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    const target = uploadingFor;
+    e.target.value = "";
+    if (!file || !target) return;
+    if (!file.type.startsWith("image/")) {
+      setMsg({ text: "Please choose an image file.", tone: "bad" });
+      return;
+    }
+    setMsg({ text: `Uploading photo for ${target}…` });
+    try {
+      const blob = await resizePhotoBlob(file, 256);
+      await onSetPhoto(target, blob);
+      setMsg({ text: `Updated photo for ${target}.`, tone: "good" });
+    } catch (err) {
+      setMsg({
+        text: err instanceof Error ? err.message : "Photo upload failed.",
+        tone: "bad",
+      });
+    } finally {
+      setUploadingFor(null);
+    }
+  }
+
   return (
     <section id="players-sec">
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="image/*"
+        style={{ display: "none" }}
+        onChange={handlePhotoChange}
+      />
       <div className="sec-head">
         <h2>Players</h2>
         <button className="btn ghost sm" onClick={onToggleManage}>
@@ -327,6 +363,15 @@ export function PlayersTab({
                   </div>
                   {editing && (
                     <span className="pact">
+                      <button
+                        className="btn ghost sm"
+                        onClick={() => {
+                          setUploadingFor(p.name);
+                          fileInputRef.current?.click();
+                        }}
+                      >
+                        📷 Photo
+                      </button>
                       <button
                         className="btn ghost sm"
                         onClick={() => {

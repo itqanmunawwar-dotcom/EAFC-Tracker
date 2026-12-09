@@ -106,8 +106,10 @@ create policy "anyone can watch live"
 
 create table if not exists public.players (
     name      text primary key check (length(name) between 1 and 30),
-    added_at  timestamptz not null default now()
+    added_at  timestamptz not null default now(),
+    photo_url text
 );
+alter table public.players add column if not exists photo_url text;
 create unique index if not exists players_name_nocase on public.players (lower(name));
 
 alter table public.players enable row level security;
@@ -246,6 +248,26 @@ begin
 end;
 $$;
 
+create or replace function public.set_player_photo(player_name text, photo_url text, pin text)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+    clean text := regexp_replace(btrim(coalesce(player_name, '')), '\s+', ' ', 'g');
+begin
+    perform private.require_pin(pin);
+    if length(clean) < 1 or length(clean) > 30 then
+        raise exception 'name must be 1-30 characters' using errcode = '22023';
+    end if;
+    insert into public.players (name, photo_url)
+    values (clean, photo_url)
+    on conflict (lower(name)) do update set photo_url = excluded.photo_url;
+    return true;
+end;
+$$;
+
 create or replace function public.delete_matches(pin text, from_date date default null, to_date date default null)
 returns integer
 language plpgsql
@@ -315,7 +337,7 @@ do $$
 declare f text;
 begin
     foreach f in array array['check_pin(text)', 'add_player(text, text)', 'remove_player(text, text)',
-                             'rename_player(text, text, text)',
+                             'rename_player(text, text, text)', 'set_player_photo(text, text, text)',
                              'delete_matches(text, date, date)', 'delete_match(text, text)',
                              'edit_match_score(text, text, integer, integer, integer, integer)'] loop
         execute format('revoke all on function public.%s from public', f);
@@ -334,3 +356,28 @@ grant select on public.matches, public.live, public.players, public.player_renam
     to anon, authenticated;
 grant all on public.matches, public.live, public.players, public.player_renames to service_role;
 grant usage, select on all sequences in schema public to service_role;
+
+-- ------------------------------------------------------------ player photos ---
+-- Public storage bucket for player profile photos uploaded from Manage Players.
+insert into storage.buckets (id, name, public)
+values ('player-photos', 'player-photos', true)
+on conflict (id) do update set public = true;
+
+drop policy if exists "anyone can read player photos" on storage.objects;
+create policy "anyone can read player photos"
+    on storage.objects for select
+    to anon, authenticated
+    using (bucket_id = 'player-photos');
+
+drop policy if exists "anyone can upload player photos" on storage.objects;
+create policy "anyone can upload player photos"
+    on storage.objects for insert
+    to anon, authenticated
+    with check (bucket_id = 'player-photos');
+
+drop policy if exists "anyone can overwrite player photos" on storage.objects;
+create policy "anyone can overwrite player photos"
+    on storage.objects for update
+    to anon, authenticated
+    using (bucket_id = 'player-photos')
+    with check (bucket_id = 'player-photos');
