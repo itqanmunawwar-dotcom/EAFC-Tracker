@@ -1,0 +1,85 @@
+import type { LiveRow, Match, Player } from "../types";
+
+export interface AppConfig {
+  api: string;
+  key: string;
+  title: string;
+}
+
+export function getConfig(): AppConfig {
+  const cfg = window.FIFA_CONFIG || {};
+  const qs = new URLSearchParams(location.search);
+  const testing = ["localhost", "127.0.0.1"].includes(location.hostname);
+  const api = ((testing && qs.get("api")) || cfg.url || "")
+    .trim()
+    .replace(/\/+$/, "")
+    .replace(/\/rest\/v1$/, "");
+  const key = (testing && qs.get("key")) || cfg.key || "";
+  const title = cfg.title || "FC Nights";
+  return { api, key, title };
+}
+
+function authHeaders(key: string): Record<string, string> {
+  const h: Record<string, string> = { apikey: key };
+  if (key.startsWith("eyJ")) h.Authorization = "Bearer " + key;
+  return h;
+}
+
+export async function fetchMatches(api: string, key: string): Promise<Match[]> {
+  const r = await fetch(
+    `${api}/rest/v1/matches?select=*&deleted=eq.false&order=played_at.desc&limit=5000`,
+    { headers: authHeaders(key) }
+  );
+  if (!r.ok) {
+    throw new Error(`HTTP ${r.status}: ${(await r.text()).slice(0, 200)}`);
+  }
+  return r.json();
+}
+
+export async function fetchPlayers(api: string, key: string): Promise<Player[] | null> {
+  try {
+    const r = await fetch(`${api}/rest/v1/players?select=name,added_at&order=name`, {
+      headers: authHeaders(key),
+    });
+    return r.ok ? await r.json() : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchLiveRow(api: string, key: string): Promise<LiveRow | null> {
+  const r = await fetch(`${api}/rest/v1/live?select=*&id=eq.now`, {
+    headers: authHeaders(key),
+  });
+  if (!r.ok) {
+    throw new Error(
+      r.status === 404
+        ? "Live isn't set up yet: run supabase/schema.sql again."
+        : `HTTP ${r.status}`
+    );
+  }
+  const rows: LiveRow[] = await r.json();
+  return rows[0] || null;
+}
+
+export async function rpc<T = unknown>(
+  api: string,
+  key: string,
+  fn: string,
+  body: Record<string, unknown>
+): Promise<T> {
+  const r = await fetch(`${api}/rest/v1/rpc/${fn}`, {
+    method: "POST",
+    headers: { ...authHeaders(key), "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const data = await r.json().catch(() => null);
+  if (!r.ok) {
+    throw new Error(
+      r.status === 403 || data?.code === "28P01"
+        ? "Wrong PIN."
+        : data?.message || `HTTP ${r.status}`
+    );
+  }
+  return data as T;
+}

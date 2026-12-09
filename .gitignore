@@ -17,3 +17,6 @@ tests/
 samples/
 tools/fake_supabase.py
 tools/replay_test.py
+
+# Web app dependencies
+node_modules/
