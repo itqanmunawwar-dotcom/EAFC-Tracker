@@ -31,6 +31,9 @@ from .match_state import Match
 # Select Teams must show the same pair this many reads in a row (~1 s apart)
 # before it is remembered: scrolling through clubs flips the names every second.
 SELECT_STABLE_READS = 3
+# Match Preview must show the same teams this many reads in a row before the
+# popup opens (or re-opens): a misread name for one frame must not reopen it.
+PREVIEW_STABLE_READS = 3
 
 
 @dataclass
@@ -50,7 +53,7 @@ class Session:
         self.awaiting: tuple[str, str] | None = None   # pair with a popup still open
         self._candidate: tuple[str, str] | None = None
         self._streak = 0
-        self._screen: tuple[str, tuple[str, str]] | None = None   # last menu read
+        self._in_preview = False                   # a Match Preview is up (settled reads)
         self._asked: tuple[str, str] | None = None
         self._played_since_ask = False
         self._since_ask: list[Match] = []
@@ -61,17 +64,24 @@ class Session:
     def on_menu(self, mt: menus.MenuTeams) -> Pair | None:
         """Returns the pair to ask about now (Match Preview only), or None."""
         key = mt.pair
-        self._streak = self._streak + 1 if self._candidate == key else 1
-        self._candidate = key
-        prev_screen, self._screen = self._screen, (mt.screen, key)
+        # Streak is per (screen, teams): one misread frame (a flicker in a name or
+        # header) never counts as a new screen or a new pair.
+        cand = (mt.screen, key)
+        self._streak = self._streak + 1 if self._candidate == cand else 1
+        self._candidate = cand
         if mt.screen == "select_teams":
-            if self._streak >= SELECT_STABLE_READS and self.pair is not None and self.pair.key != key:
-                self.pair = None                   # new teams being picked: old preview is out of date
+            if self._streak >= SELECT_STABLE_READS:
+                self._in_preview = False           # the preview has really closed
+                if self.pair is not None and self.pair.key != key:
+                    self.pair = None               # new teams being picked: old preview is out of date
             return None
-        entered_preview = prev_screen != self._screen
+        if self._streak < PREVIEW_STABLE_READS:
+            return None                            # not settled yet: don't ask on a flicker
+        entered_preview = not self._in_preview
+        self._in_preview = True
         new_pair = key != self._asked or self._played_since_ask
         if not (new_pair or entered_preview):
-            return None
+            return None                            # same preview still up: keep the open popup
         if key != self._asked:
             self.answers = {}                      # other teams: old answers don't apply
         if new_pair:
