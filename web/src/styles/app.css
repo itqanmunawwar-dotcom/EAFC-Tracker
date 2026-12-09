@@ -764,3 +764,67 @@
     .avw.lg { width: 52px; }
     th, td { padding: 7px 4px; font-size: 13px; }
   }
+
+  /* photo crop modal */
+  .crop-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    background: rgba(8, 18, 32, .68);
+    backdrop-filter: blur(4px);
+    display: grid;
+    place-items: center;
+    padding: 16px;
+  }
+  .crop-modal {
+    width: min(340px, 100%);
+    padding: 18px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 14px;
+    margin: 0;
+  }
+  .crop-head { text-align: center; }
+  .crop-head h3 { margin: 0 0 4px; font-size: 16px; }
+  .crop-head .sub { margin: 0; font-size: 12.5px; }
+  .crop-stage {
+    position: relative;
+    overflow: hidden;
+    border-radius: 14px;
+    background: #0f172a;
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+    display: grid;
+    place-items: center;
+  }
+  .crop-stage:active { cursor: grabbing; }
+  .crop-stage img {
+    max-width: none;
+    pointer-events: none;
+    will-change: transform;
+  }
+  .crop-mask {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    border-radius: 50%;
+    box-shadow: 0 0 0 999px rgba(0, 0, 0, .52), inset 0 0 0 2px rgba(255, 255, 255, .9);
+  }
+  .crop-zoom {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 13px;
+    color: var(--muted);
+  }
+  .crop-zoom input[type="range"] { flex: 1; accent-color: var(--accent, #2e98e6); }
+  .crop-zoom small { min-width: 38px; text-align: right; font-variant-numeric: tabular-nums; }
+  .crop-actions {
+    width: 100%;
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+  }

@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { BadutInfo, Match, Outcome, Player } from "../types";
 import { buildTeamKeys, counts, isoLocal, outcome, shortDay } from "../lib/stats";
-import { resizePhotoBlob } from "../lib/photos";
 import { PlayerCard, type CardTier, type PlayerCardStats } from "./PlayerCard";
+import { PhotoCropModal } from "./PhotoCropModal";
 
 interface PlayersTabProps {
   all: Match[];
@@ -38,6 +38,7 @@ export function PlayersTab({
   const [armedRemove, setArmedRemove] = useState<string | null>(null);
   const [armedMerge, setArmedMerge] = useState<string | null>(null);
   const [uploadingFor, setUploadingFor] = useState<string | null>(null);
+  const [cropJob, setCropJob] = useState<{ name: string; file: File } | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const timerRef = useRef<number | null>(null);
 
@@ -198,28 +199,26 @@ export function PlayersTab({
     }
   }
 
-  async function handlePhotoChange(e: React.ChangeEvent<HTMLInputElement>) {
+  function handlePhotoChange(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     const target = uploadingFor;
     e.target.value = "";
+    setUploadingFor(null);
     if (!file || !target) return;
     if (!file.type.startsWith("image/")) {
       setMsg({ text: "Please choose an image file.", tone: "bad" });
       return;
     }
+    setCropJob({ name: target, file });
+  }
+
+  async function handleCropSave(blob: Blob) {
+    if (!cropJob) return;
+    const target = cropJob.name;
     setMsg({ text: `Uploading photo for ${target}…` });
-    try {
-      const blob = await resizePhotoBlob(file, 256);
-      await onSetPhoto(target, blob);
-      setMsg({ text: `Updated photo for ${target}.`, tone: "good" });
-    } catch (err) {
-      setMsg({
-        text: err instanceof Error ? err.message : "Photo upload failed.",
-        tone: "bad",
-      });
-    } finally {
-      setUploadingFor(null);
-    }
+    await onSetPhoto(target, blob);
+    setCropJob(null);
+    setMsg({ text: `Updated photo for ${target}.`, tone: "good" });
   }
 
   return (
@@ -419,6 +418,14 @@ export function PlayersTab({
           )}
         </ul>
       </div>
+      {cropJob && (
+        <PhotoCropModal
+          playerName={cropJob.name}
+          file={cropJob.file}
+          onCancel={() => setCropJob(null)}
+          onSave={handleCropSave}
+        />
+      )}
     </section>
   );
 }
