@@ -25,7 +25,7 @@ BOOLS = ("ended_early", "went_to_pens", "vs_ai", "deleted")
 FIELDS = ("id", "played_at", "session_date", "home_player", "away_player", "home_code",
           "away_code", "home_team", "away_team", "home_goals", "away_goals", "ended_early",
           "ended_minute", "went_to_pens", "home_pens", "away_pens", "vs_ai", "restart_of",
-          "source", "deleted")
+          "source", "deleted", "goals")
 IDLE_CHECK_S = 300          # look for leftovers / new players this often
 RETRY_S = (30, 60, 120, 300)
 
@@ -35,6 +35,10 @@ def to_remote(row) -> dict:
     out = {k: row[k] if k in have else None for k in FIELDS}   # an old local file may lack new columns
     for k in BOOLS:
         out[k] = bool(out[k])
+    try:
+        out["goals"] = json.loads(out["goals"]) if out["goals"] else None
+    except ValueError:
+        out["goals"] = None
     # local rows hold naive local time; send it with this PC's UTC offset
     out["played_at"] = datetime.fromisoformat(row["played_at"]).astimezone().isoformat()
     out["updated_at"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
@@ -68,6 +72,14 @@ class Uploader:
         with urllib.request.urlopen(req, timeout=self.timeout) as r:
             return [(row["old_name"], row["new_name"]) for row in json.load(r)]
 
+    _no_goals_col = False
+
+    def _post(self, out: list) -> None:
+        req = urllib.request.Request(self.endpoint, data=json.dumps(out).encode(), method="POST", headers={
+            **headers(self.key), "Prefer": "resolution=merge-duplicates,return=minimal"})
+        with urllib.request.urlopen(req, timeout=self.timeout):
+            pass
+
     def push(self) -> int:
         """Upload everything pending. Returns rows sent; raises on network/API errors."""
         sent = 0
@@ -75,11 +87,22 @@ class Uploader:
             rows = self.store.unsynced()
             if not rows:
                 return sent
-            body = json.dumps([to_remote(r) for r in rows]).encode()
-            req = urllib.request.Request(self.endpoint, data=body, method="POST", headers={
-                **headers(self.key), "Prefer": "resolution=merge-duplicates,return=minimal"})
-            with urllib.request.urlopen(req, timeout=self.timeout):
-                pass
+            out = [to_remote(r) for r in rows]
+            if self._no_goals_col:
+                for o in out:
+                    o.pop("goals", None)
+            try:
+                self._post(out)
+            except urllib.error.HTTPError as e:
+                if e.code != 400 or self._no_goals_col or "goals" not in e.read().decode(errors="replace"):
+                    raise
+                # schema.sql not re-run yet: upload without the goal minutes
+                log.warning("matches table has no goals column (re-run supabase/schema.sql): "
+                            "uploading without goal minutes")
+                self._no_goals_col = True
+                for o in out:
+                    o.pop("goals", None)
+                self._post(out)
             self.store.mark_synced([(r["id"], r["rev"]) for r in rows])
             sent += len(rows)
             if len(rows) < 200:

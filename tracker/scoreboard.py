@@ -11,7 +11,7 @@ from dataclasses import dataclass
 
 # Characters OCR commonly confuses, mapped to what they must be in a digit slot.
 _DIGIT_FIX = str.maketrans({"O": "0", "o": "0", "D": "0", "Q": "0", "I": "1", "l": "1",
-                            "|": "1", "i": "1", "L": "1", "Z": "2", "z": "2", "S": "5", "s": "5",
+                            "|": "1", "i": "1", "L": "1", "Z": "2", "z": "2", "a": "2", "S": "5", "s": "5",
                             "B": "8", "G": "6", "g": "9", "T": "7"})
 # ...and in a team-code slot (team codes are letters only).
 _LETTER_FIX = str.maketrans({"0": "O", "1": "I", "5": "S", "8": "B", "2": "Z", "6": "G"})

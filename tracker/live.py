@@ -12,6 +12,7 @@ import json
 import logging
 import threading
 import time
+import urllib.error
 import urllib.request
 from datetime import datetime, timezone
 
@@ -50,6 +51,7 @@ def state_of(now: float, current: Match | None, last_ended: Match | None) -> dic
         "went_to_pens": m.went_to_pens or m.home_pens is not None,
         "home_pens": m.home_pens, "away_pens": m.away_pens,
         "started_at": iso(m.started_at),
+        "goals": [dict(g) for g in m.goals],           # the goal timeline
     }
 
 
@@ -82,9 +84,12 @@ class LiveThread(threading.Thread):
         self.endpoint = base + "/rest/v1/live?on_conflict=id"
         self.key, self.live, self.stop_event, self.timeout = key, live, stop_event, timeout
         self._failing = False
+        self._no_goals_col = False          # Supabase table without the newer "goals" column
 
     def push(self, state: dict) -> None:
         from .sync import headers
+        if self._no_goals_col:
+            state = {k: v for k, v in state.items() if k != "goals"}
         body = json.dumps({**state, "updated_at": iso(time.time())}).encode()
         req = urllib.request.Request(self.endpoint, data=body, method="POST", headers={
             **headers(self.key), "Prefer": "resolution=merge-duplicates,return=minimal"})
@@ -101,7 +106,16 @@ class LiveThread(threading.Thread):
         if version == pushed and not beat:
             return pushed, last_push
         try:
-            self.push(state)
+            try:
+                self.push(state)
+            except urllib.error.HTTPError as e:
+                # schema.sql not re-run yet: no "goals" column. Send the rest without it.
+                if e.code != 400 or self._no_goals_col or "goals" not in e.read().decode("utf-8", "replace"):
+                    raise
+                self._no_goals_col = True
+                log.warning("live: Supabase has no 'goals' column yet (re-run supabase/schema.sql); "
+                            "sending live updates without the goal timeline")
+                self.push(state)
             if self._failing:
                 log.info("live updates working again")
             self._failing = False

@@ -7,6 +7,7 @@ and clears `synced`, so the change is uploaded too.
 """
 from __future__ import annotations
 
+import json
 import sqlite3
 import threading
 from datetime import datetime, timedelta
@@ -37,6 +38,7 @@ CREATE TABLE IF NOT EXISTS matches (
     away_pens      INTEGER,
     vs_ai          INTEGER NOT NULL,
     restart_of     TEXT,
+    goals          TEXT,               -- JSON goal timeline [{"m": minute, "h": .., "a": ..}]
     source         TEXT NOT NULL DEFAULT 'auto',
     synced         INTEGER NOT NULL DEFAULT 0,
     deleted        INTEGER NOT NULL DEFAULT 0,
@@ -60,7 +62,8 @@ class Store:
             self._db.executescript(_SCHEMA)
             cols = {r[1] for r in self._db.execute("PRAGMA table_info(matches)")}
             for col, decl in (("rev", "INTEGER NOT NULL DEFAULT 0"),   # from before sync existed
-                              ("home_pens", "INTEGER"), ("away_pens", "INTEGER")):   # before shootouts
+                              ("home_pens", "INTEGER"), ("away_pens", "INTEGER"),   # before shootouts
+                              ("goals", "TEXT")):                                   # before goal minutes
                 if col not in cols:
                     self._db.execute(f"ALTER TABLE matches ADD COLUMN {col} {decl}")
             self._db.commit()
@@ -78,6 +81,7 @@ class Store:
             "went_to_pens": int(m.went_to_pens), "vs_ai": int(m.vs_ai),
             "home_pens": m.home_pens, "away_pens": m.away_pens,
             "restart_of": m.restart_of,
+            "goals": json.dumps(m.goals) if m.goals else None,
         }
         cols = ", ".join(row)
         marks = ", ".join(f":{k}" for k in row)

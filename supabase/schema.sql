@@ -32,6 +32,10 @@ create table if not exists public.matches (
 -- penalty shootout score (added later: "add column if not exists" upgrades old tables)
 alter table public.matches add column if not exists home_pens integer;
 alter table public.matches add column if not exists away_pens integer;
+-- true once someone fixed the score by hand on the page (edit_match_score)
+alter table public.matches add column if not exists score_edited boolean not null default false;
+-- goal timeline: [{"m": minute, "h": home goals, "a": away goals}, ...]
+alter table public.matches add column if not exists goals jsonb;
 
 create index if not exists matches_played_at on public.matches (played_at desc);
 
@@ -70,6 +74,8 @@ create table if not exists public.live (
 );
 alter table public.live add column if not exists home_pens integer;
 alter table public.live add column if not exists away_pens integer;
+-- goal timeline: [{"m": minute, "h": home goals, "a": away goals}, ...]
+alter table public.live add column if not exists goals jsonb;
 alter table public.live enable row level security;
 drop policy if exists "anyone can watch live" on public.live;
 create policy "anyone can watch live"
@@ -92,6 +98,10 @@ create policy "anyone can watch live"
 --                   the gaming PC so its saved matches and dropdowns follow.)
 --   rename history  GET  /rest/v1/player_renames?select=old_name,new_name&order=id  (anyone)
 --   delete matches  POST /rest/v1/rpc/delete_matches  {"pin", "from_date", "to_date"}
+--   delete a match  POST /rest/v1/rpc/delete_match    {"pin", "match_id"}  -> true/false
+--   fix a score     POST /rest/v1/rpc/edit_match_score {"pin", "match_id", "home_goals", "away_goals",
+--                                                       "home_pens", "away_pens"}  -> true if found
+--                   (pens: both null, or both set on a level score)
 --                   (session dates, both optional, inclusive)              -> rows deleted
 
 create table if not exists public.players (
@@ -254,12 +264,60 @@ begin
 end;
 $$;
 
+create or replace function public.edit_match_score(pin text, match_id text,
+                                                   home_goals integer, away_goals integer,
+                                                   home_pens integer default null, away_pens integer default null)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+    p record;
+begin
+    perform private.require_pin(pin);
+    select edit_match_score.home_goals as hg, edit_match_score.away_goals as ag,
+           edit_match_score.home_pens as hp, edit_match_score.away_pens as ap into p;
+    if p.hg is null or p.ag is null or p.hg not between 0 and 30 or p.ag not between 0 and 30 then
+        raise exception 'goals must be 0-30' using errcode = '22023';
+    end if;
+    if (p.hp is null) <> (p.ap is null) then
+        raise exception 'give both penalty scores, or neither' using errcode = '22023';
+    end if;
+    if p.hp is not null and (p.hg <> p.ag or p.hp = p.ap
+                             or p.hp not between 0 and 30 or p.ap not between 0 and 30) then
+        raise exception 'penalties need a level score and a winner' using errcode = '22023';
+    end if;
+    update public.matches m
+       set home_goals = p.hg, away_goals = p.ag, home_pens = p.hp, away_pens = p.ap,
+           went_to_pens = case when p.hp is not null then true
+                               when p.hg <> p.ag then false else m.went_to_pens end,
+           score_edited = true, updated_at = now()
+     where m.id = edit_match_score.match_id;
+    return found;
+end;
+$$;
+
+create or replace function public.delete_match(pin text, match_id text)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+    perform private.require_pin(pin);
+    delete from public.matches m where m.id = delete_match.match_id;
+    return found;
+end;
+$$;
+
 do $$
 declare f text;
 begin
     foreach f in array array['check_pin(text)', 'add_player(text, text)', 'remove_player(text, text)',
                              'rename_player(text, text, text)',
-                             'delete_matches(text, date, date)'] loop
+                             'delete_matches(text, date, date)', 'delete_match(text, text)',
+                             'edit_match_score(text, text, integer, integer, integer, integer)'] loop
         execute format('revoke all on function public.%s from public', f);
         execute format('grant execute on function public.%s to anon, authenticated', f);
     end loop;

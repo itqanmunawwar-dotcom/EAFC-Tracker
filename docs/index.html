@@ -33,7 +33,7 @@
             background: var(--card); border-radius: 12px; padding: 10px 12px; }
   .field { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
   .field > span { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
-  select, input[type=date], input[type=text], input[type=password] {
+  select, input[type=date], input[type=text], input[type=password], input[type=number] {
     background: var(--bg); color: var(--fg); border: 1px solid var(--line); border-radius: 8px;
     padding: 8px 10px; font: inherit; font-size: 14px; min-width: 0; color-scheme: dark; }
   select:focus, input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
@@ -86,6 +86,7 @@
   .form i { width: 18px; height: 18px; border-radius: 4px; font: 600 11px/18px system-ui; color: #111;
             font-style: normal; }
   .W { background: var(--win); } .D { background: var(--draw); } .L { background: var(--loss); }
+  .hide { display: none; }
   @media (max-width: 560px) { .hide-sm { display: none; } th, td { padding: 9px 5px; } }
   .h2h td.cell { font-size: 13px; }
   .h2h td.self { color: var(--line); }
@@ -145,6 +146,54 @@
   .row > input[type=text], .row > input[type=password] { flex: 1 1 160px; }
   .msg { font-size: 13px; color: var(--muted); min-height: 18px; }
   .msg.bad { color: var(--loss); } .msg.good { color: var(--win); }
+  .lh2h.tl { display: block; }
+  .lh2h.tl > span { color: var(--muted); }
+  .lh2h.tl .tl-list span, .lh2h.tl .tl-list b { color: var(--fg); }
+  .lh2h.tl .tl-list small, .lh2h.tl .tl-list .pre { color: var(--muted); }
+  .tl-bar { position: relative; height: 6px; border-radius: 3px; background: var(--line); margin: 26px 0 30px; }
+  .tl-bar .now { position: absolute; top: 0; bottom: 0; left: 0; border-radius: 3px; background: var(--accent); opacity: .45; }
+  .tl-bar .ht { position: absolute; top: -5px; bottom: -5px; width: 1px; background: var(--muted); opacity: .6; }
+  .tl-g { position: absolute; transform: translateX(-50%); font-size: 15px; font-style: normal; line-height: 1; }
+  .tl-g.home { bottom: 10px; } .tl-g.away { top: 10px; }
+  .tl-ticks { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); margin-top: -4px; }
+  .tl-list { list-style: none; margin: 12px 0 0; padding: 0; font-size: 14px; }
+  .tl-list li { display: grid; grid-template-columns: 1fr 92px 1fr; align-items: center; padding: 4px 0;
+                border-top: 1px solid var(--line); }
+  .tl-list li:first-child { border-top: 0; }
+  .tl-list .h { text-align: right; } .tl-list .a { text-align: left; }
+  .tl-list .mid { text-align: center; font-variant-numeric: tabular-nums; }
+  .tl-list .mid b { font-weight: 700; } .tl-list .mid small { color: var(--muted); margin-right: 6px; }
+  .tl-list .pre { grid-column: 1 / -1; text-align: center; color: var(--muted); font-size: 13px; }
+  .tl-tags { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin-top: 12px; }
+  .tl-tags span { font-size: 13px; font-weight: 600; padding: 3px 10px; border-radius: 999px; background: var(--line); }
+  .tl-tags .comeback { color: var(--win); } .tl-tags .bottle { color: var(--loss); }
+  .livepill { display: inline-block; font-size: 10px; font-weight: 800; letter-spacing: .04em; padding: 1px 6px;
+              margin-left: 6px; border-radius: 999px; background: var(--loss); color: #fff; vertical-align: 2px; }
+  .lrank { display: inline-block; margin-top: 6px; font-size: 13px; font-weight: 700; padding: 2px 8px;
+           border-radius: 999px; background: var(--line); font-variant-numeric: tabular-nums; }
+  .lothers { margin: 12px 0 2px; font-size: 13px; } .lothers span { color: var(--muted); }
+  .form i.flive { animation: flive 1.2s ease-in-out infinite; outline: 2px solid #ff3b2f; outline-offset: 1px; }
+  @keyframes flive { 50% { opacity: .35; } }
+  @media (prefers-reduced-motion: reduce) { .form i.flive { animation: none; } }
+  .move { font-size: 11px; font-weight: 700; margin-left: 2px; } .move.up { color: var(--win); } .move.down { color: var(--loss); }
+  tr.inlive td { background: rgba(239,111,108,.08); }
+  .res-tools { display: flex; gap: 8px; align-items: center; }
+  .res-tools select { padding: 4px 8px; font-size: 13px; }
+  .match[data-expand] { cursor: pointer; }
+  .match .chev { font-style: normal; margin-left: 4px; opacity: .55; }
+  .mdetail { grid-column: 1 / -1; cursor: default; }
+  .mdetail .lh2h.tl { margin-top: 4px; }
+  .mdetail .nogoals { text-align: center; margin: 6px 0 2px; font-size: 13px; }
+  .badge.rec { font-weight: 600; }
+  .fixbtn.del { color: var(--loss); }
+  .delask { color: var(--loss); }
+  .btn.danger { background: var(--loss); color: #fff; }
+  .fixbtn { margin-left: 6px; padding: 1px 8px; font-size: 11px; cursor: pointer; border-radius: 999px;
+            border: 1px solid var(--line); background: transparent; color: inherit; }
+  .fixform { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+             justify-content: center; margin: 6px 0 2px; font-size: 13px; }
+  .fixform input[type=number] { width: 58px; text-align: center; }
+  .fixform .msg { flex-basis: 100%; text-align: center; }
   .unlock { border-bottom: 1px solid var(--line); }
   .unlock p { margin: 0 0 10px; color: var(--muted); font-size: 13px; }
   .check { font-size: 13px; color: var(--muted); display: flex; gap: 6px; align-items: center; }
@@ -239,7 +288,7 @@
         box-shadow: inset 0 1px 0 rgba(255,255,255,.8), 0 2px 6px rgba(0,90,170,.35), 0 0 0 1px #1479c0; }
 
   /* inputs: white glass with an inner shadow */
-  select, input[type=date], input[type=text], input[type=password] {
+  select, input[type=date], input[type=text], input[type=password], input[type=number] {
     background: linear-gradient(#fff, #f2f9ff); color: var(--fg); color-scheme: light;
     border: 1px solid #9cc8e8; border-radius: 8px; box-shadow: inset 0 1px 3px rgba(0,60,120,.15); }
   select:focus, input:focus { outline: none; border-color: #2aa5ea; box-shadow: 0 0 0 3px rgba(42,165,234,.3), inset 0 1px 3px rgba(0,60,120,.15); }
@@ -395,7 +444,7 @@
     .tabs button:not([aria-selected="true"]) { color: #cfe6f8; }
     .tabs button:not([aria-selected="true"]):hover { color: #fff; background: rgba(150,205,250,.16); }
 
-    select, input[type=date], input[type=text], input[type=password] {
+    select, input[type=date], input[type=text], input[type=password], input[type=number] {
       background: linear-gradient(#0b2039, #10294a); border-color: #3a6a94; color-scheme: dark;
       box-shadow: inset 0 1px 3px rgba(0,0,0,.45); }
     option { background: #10294a; color: var(--fg); }
@@ -547,6 +596,11 @@ let live = null;             // the live row; null = none yet / not available
 let liveErr = "";
 let hashGiven = !!location.hash;
 let shown = 5;          // results list length
+let fixing = null;      // id of the match whose score is being edited
+let deleting = null;    // id of the match waiting for "really delete?"
+let resPlayer = "";     // Results filtered to this player ("" = everyone)
+const expanded = new Set();   // results opened to show their goal minutes
+let editAsk = false;    // Results "Edit" tapped: always asks the PIN first
 let players = null;      // [{name, added_at}] from the players table; null = unavailable
 const authHeaders = () => {
   const h = {apikey: KEY};
@@ -613,7 +667,8 @@ const monthLabel = (m) => new Date(m + "-15T12:00:00").toLocaleDateString(undefi
 const span = (a, b) => `${shortDay(a)} – ${shortDay(b)}`;
 
 function range() {                       // {from, to (inclusive session dates, null = open), label}
-  const t = todaySession(), last = all[0]?.session_date;
+  const t = todaySession();
+  const last = [liveMatch()?.session_date, all[0]?.session_date].filter(Boolean).sort().at(-1);
   switch (F.kind) {
     case "session": return last ? {from: last, to: last, label: `Last session · ${dayLabel(last)}`} : {label: "Last session"};
     case "day": { const d = F.day || last; return d ? {from: d, to: d, label: dayLabel(d)} : {label: "Pick a day"}; }
@@ -696,6 +751,7 @@ function table(matches) {
       const s = row(me);
       const res = outcome(m, side);
       s.p++; s.gf += gf; s.ga += ga; s[res.toLowerCase()]++; s.form.push(res);
+      if (m.live) s.formLive = true;                  // last form entry is the match on now
       const tm = team(m, side);
       if (tm) s.teams[tm] = (s.teams[tm] || 0) + 1;
     }
@@ -705,15 +761,128 @@ function table(matches) {
     .sort((a, b) => b.pts - a.pts || b.gd - a.gd || b.gf - a.gf || a.name.localeCompare(b.name));
 }
 
+// ------------------------------------------------------ live in tables ---
+// The match being played right now counts in the tables as it stands (marked LIVE),
+// so a goal that changes who's ahead moves them up or down straight away.
+function liveMatch() {
+  const L = live;
+  if (!L || L.status !== "playing" || !L.match_id || ago(L.updated_at) >= STALE_S) return null;
+  if (!L.home_player || !L.away_player || all.some((m) => m.id === L.match_id)) return null;
+  return {id: L.match_id, live: true, played_at: L.started_at || L.updated_at, session_date: todaySession(),
+    home_player: L.home_player, away_player: L.away_player, home_code: L.home_code, away_code: L.away_code,
+    home_team: L.home_team, away_team: L.away_team, home_goals: L.home_goals, away_goals: L.away_goals,
+    home_pens: L.home_pens, away_pens: L.away_pens, went_to_pens: !!L.went_to_pens, ended_early: false,
+    ended_minute: L.minute};
+}
+
+// Who moved, and by how much: with the live match counted as it stands, or (no
+// match on) with the last match played. ms: finished matches, newest first.
+function movement(ms, lm) {
+  const ref = lm || ms.find(counts);
+  const st = table(lm ? [lm, ...ms] : ms);
+  if (!ref) return {st, before: null, ref: null, why: ""};
+  const before = table(lm ? ms : ms.filter((m) => m !== ref)).map((s) => s.name);
+  return {st, before, ref, why: lm ? "with the live score" : "after the last match"};
+}
+
+function moveTag(name, i, mv) {
+  if (!mv.before) return "";
+  const was = mv.before.indexOf(name);
+  const played = [mv.ref.home_player, mv.ref.away_player].includes(name);
+  return was < 0 ? (played ? `<span class="move up" title="New in the table">new</span>` : "")
+    : was > i ? `<span class="move up" title="Up ${was - i} ${mv.why}">▲${was - i}</span>`
+    : was < i ? `<span class="move down" title="Down ${i - was} ${mv.why}">▼${i - was}</span>` : "";
+}
+
+function tableHtml(ms, lm, compact = false) {   // ms: finished matches; lm: the live one (or null)
+  const mv = movement(ms, lm);
+  const st = mv.st;
+  if (!st.length) return "";
+  const inLive = new Set(lm ? [lm.home_player, lm.away_player] : []);
+  const favs = favourites();
+  const hide = compact ? "hide" : "hide-sm";
+  let html = `<div class="card"><table><thead><tr>
+    <th class="rank">#</th><th class="name">Player</th><th>P</th><th>W</th><th>D</th><th>L</th>
+    <th class="${hide}">GF</th><th class="${hide}">GA</th><th>GD</th><th>Pts</th><th class="${hide}">Form</th>
+    </tr></thead><tbody>`;
+  st.forEach((s, i) => {
+    const move = moveTag(s.name, i, mv);
+    const lp = inLive.has(s.name) ? `<span class="livepill" title="Playing now: counted as it stands">LIVE</span>` : "";
+    html += `<tr class="${i === 0 ? "leader" : ""}${inLive.has(s.name) ? " inlive" : ""}"><td class="rank">${i + 1}${move}</td>
+      <td class="name"><div class="who">${avatar(s.name, "sm")}<div><b>${esc(s.name)}</b>${lp}${favs[s.name]
+        ? `<small title="Most used team: ${esc(favs[s.name].team)}">❤️ ${esc(favs[s.name].team)}</small>` : ""}</div></div></td>
+      <td>${s.p}</td><td>${s.w}</td><td>${s.d}</td><td>${s.l}</td>
+      <td class="${hide}">${s.gf}</td><td class="${hide}">${s.ga}</td><td>${s.gd > 0 ? "+" : ""}${s.gd}</td>
+      <td class="pts">${s.pts}</td>
+      <td class="${hide}"><span class="form">${s.form.slice(-5).map((r, k, f) => s.formLive && k === f.length - 1
+          ? `<i class="${r} flive" title="Playing now: ${{W: "winning", D: "level", L: "losing"}[r]} as it stands, not decided yet">${r}</i>`
+          : `<i class="${r}">${r}</i>`).join("")}</span></td></tr>`;
+  });
+  return html + `</tbody></table></div>`;
+}
+
+// ------------------------------------------------------- all-time records ---
+// Tags on result rows, always compared against every result ever (not just this period).
+function leads(m) {                       // biggest lead each side held, from the goal minutes
+  let h = 0, a = 0;
+  for (const g of Array.isArray(m.goals) ? m.goals : []) { h = Math.max(h, g.h - g.a); a = Math.max(a, g.a - g.h); }
+  return {h, a};
+}
+function records() {
+  const ms = all.filter(counts);
+  const tags = new Map();
+  const add = (m, label, why) => { if (!tags.has(m.id)) tags.set(m.id, []); tags.get(m.id).push({label, why}); };
+  const best = (val, min, label, why) => {   // tag every match tied on the all-time best value
+    let top = min;
+    for (const m of ms) top = Math.max(top, val(m));
+    if (top > min) for (const m of ms) if (val(m) === top) add(m, label, why(m, top));
+  };
+  const nm = (m, side) => m[`${side}_player`];
+  const margin = (m) => Math.abs(m.home_goals - m.away_goals);
+  best(margin, 2, "🏆 Biggest win ever", (m, n) => `Won by ${n}: the biggest winning margin of all time`);
+  best((m) => m.home_goals + m.away_goals, 4, "⚽ Most goals ever", (m, n) => `${n} goals: the most in one match of all time`);
+  const comeback = (m) => { const d = m.home_goals - m.away_goals, l = leads(m); return d > 0 ? l.a : d < 0 ? l.h : 0; };
+  best(comeback, 1, "🔄 Biggest comeback ever", (m, n) =>
+    `${nm(m, m.home_goals > m.away_goals ? "home" : "away")} won from ${n} down: the biggest comeback of all time`);
+  const bottle = (m) => { const d = m.home_goals - m.away_goals, l = leads(m);
+    return Math.max(d <= 0 ? l.h : 0, d >= 0 ? l.a : 0); };
+  best(bottle, 1, "🍾 Biggest bottle job ever", (m, n) => {
+    const d = m.home_goals - m.away_goals, l = leads(m);
+    const who = d <= 0 && l.h === n ? "home" : "away";
+    return `${nm(m, who)} blew a ${n}-goal lead (${d === 0 ? "drew" : "lost"}): the biggest of all time`;
+  });
+  const first = (m) => { const g = (m.goals || []).find((x) => !x.pre); return g ? 200 - g.m : 0; };
+  best(first, 0, "⚡ Fastest goal ever", (m, n) => `Scored in minute ${200 - n}: the fastest goal of all time`);
+  // head to head: the biggest win between these two players, all time
+  const pairs = {};
+  for (const m of ms) (pairs[[m.home_player, m.away_player].sort().join("\u0000")] ??= []).push(m);
+  for (const list of Object.values(pairs)) {
+    if (list.length < 2) continue;
+    const top = Math.max(...list.map(margin));
+    if (top < 2) continue;
+    for (const m of list) if (margin(m) === top && !(tags.get(m.id) || []).some((t) => t.label.startsWith("🏆")))
+      add(m, "🥊 Biggest H2H win", `The biggest win ever between ${m.home_player} and ${m.away_player} (${list.length} meetings)`);
+  }
+  return tags;
+}
+
+function goalsDetail(m) {                 // the expanded row: goal minutes and timeline
+  const tl = timeline({...m, status: m.live ? "playing" : "ended", minute: m.ended_minute});
+  return tl || `<p class="sub nogoals">${m.home_goals + m.away_goals
+    ? "No goal minutes for this match (recorded before minutes were saved)." : "No goals in this one."}</p>`;
+}
+
 function render() {
+  const lm = liveMatch();
   const ms = inPeriod();
   const counted = ms.filter(counts);
   const st = table(ms);
   let html = "";
 
   const r = range();
+  const lmHere = lm && inRange(lm, r) ? lm : null;       // the live match belongs to this period
   html += `<h2>${esc(r.label)}</h2>`;
-  if (!ms.length) {
+  if (!ms.length && !lmHere) {
     const empty = html + `<div class="empty">${all.length ? "No matches in this period." : "No matches yet."}</div>`;
     $("content").innerHTML = empty;
     $("banter-content").innerHTML = empty + wallOfShame();
@@ -723,23 +892,9 @@ function render() {
   if (badut.names.length) html += `<div class="lh2h badut"><b>🤡 Badut ${esc(dayLabel(badut.day))}: ${esc(joint(badut.names))}</b>
     <span>Pegang gelaran sampai sesi depan. Belanja teh tarik!</span></div>`;
 
-  // standings
-  if (st.length) {
-    const favs = favourites();
-    html += `<h2>Table</h2><div class="card"><table><thead><tr>
-      <th class="rank">#</th><th class="name">Player</th><th>P</th><th>W</th><th>D</th><th>L</th>
-      <th class="hide-sm">GF</th><th class="hide-sm">GA</th><th>GD</th><th>Pts</th><th class="hide-sm">Form</th>
-      </tr></thead><tbody>`;
-    st.forEach((s, i) => {
-      html += `<tr class="${i === 0 ? "leader" : ""}"><td class="rank">${i + 1}</td>
-        <td class="name"><div class="who">${avatar(s.name, "sm")}<div><b>${esc(s.name)}</b>${favs[s.name]
-          ? `<small title="Most used team: ${esc(favs[s.name].team)}">❤️ ${esc(favs[s.name].team)}</small>` : ""}</div></div></td>
-        <td>${s.p}</td><td>${s.w}</td><td>${s.d}</td><td>${s.l}</td>
-        <td class="hide-sm">${s.gf}</td><td class="hide-sm">${s.ga}</td><td>${s.gd > 0 ? "+" : ""}${s.gd}</td>
-        <td class="pts">${s.pts}</td>
-        <td class="hide-sm"><span class="form">${s.form.slice(-5).map((r) => `<i class="${r}">${r}</i>`).join("")}</span></td></tr>`;
-    });
-    html += `</tbody></table></div>`;
+  // standings (with the match on now counted as it stands)
+  if (st.length || lmHere) {
+    html += `<h2>Table${lmHere ? ` <span class="livepill">LIVE</span>` : ""}</h2>` + tableHtml(ms, lmHere);
   }
 
   // banter
@@ -778,29 +933,63 @@ function render() {
   }
 
   // results
-  html += `<h2>Results</h2><div class="card">`;
+  const players = [...new Set(ms.flatMap((m) => [m.home_player, m.away_player]).filter(Boolean))].sort();
+  if (resPlayer && !players.includes(resPlayer)) players.push(resPlayer);
+  const mine = (m) => !resPlayer || m.home_player === resPlayer || m.away_player === resPlayer;
+  const rs = ms.filter(mine);
+  const lmRes = lmHere && mine(lmHere) ? lmHere : null;
+  const rec = records();
+  html += `<div class="sec-head"><h2>Results</h2><div class="res-tools">
+      <select id="res-player" aria-label="Show results of"><option value="">All players</option>${players
+        .map((n) => `<option${n === resPlayer ? " selected" : ""}>${esc(n)}</option>`).join("")}</select>
+      <button class="btn ghost sm" id="fix-btn">${editing ? "🔓 Done" : "✏️ Edit"}</button></div></div><div class="card">`;
+  if (!rs.length && !lmRes) html += `<div class="empty">No results for ${esc(resPlayer)} in this period.</div>`;
   let lastDay = null;
-  for (const m of ms.slice(0, shown)) {
+  for (const m of (lmRes ? [lmRes, ...rs] : rs).slice(0, shown + (lmRes ? 1 : 0))) {
     if (m.session_date !== lastDay && r.from !== r.to) {
       html += `<div class="day">${esc(dayLabel(m.session_date))}</div>`;
       lastDay = m.session_date;
     }
     const hw = outcome(m, "home") === "W", aw = outcome(m, "away") === "W";
     const notes = [];
+    if (m.live) notes.push(`<span class="livepill">LIVE ${Math.floor(m.ended_minute || 0)}'</span>`);
     if (m.ended_early) notes.push(`<span class="badge quit">quit ${Math.round(m.ended_minute)}'</span>`);
     if (shootout(m)) notes.push(`<span class="badge">pens ${m.home_pens}–${m.away_pens}</span>`);
     else if (m.went_to_pens) notes.push(`<span class="badge">pens</span>`);
     if (!m.home_player || !m.away_player) notes.push(`<span class="badge">player not picked · not counted</span>`);
-    html += `<div class="match">
-      <span class="t">${timeLabel(m.played_at)}</span>
+    if (m.score_edited) notes.push(`<span class="badge" title="Score corrected by hand">✏️ fixed</span>`);
+    for (const t of rec.get(m.id) || []) notes.push(`<span class="badge rec" title="${esc(t.why)}">${esc(t.label)}</span>`);
+    if (editing && fixing !== m.id && deleting !== m.id && !m.live) notes.push(
+      `<button class="fixbtn" data-fix="${esc(m.id)}">✏️ Edit score</button><button class="fixbtn del" data-del="${esc(m.id)}">🗑️ Delete</button>`);
+    const delAsk = editing && deleting === m.id ? `<div class="fixform delask">
+        <span>Delete this match for good? It can't be undone.</span>
+        <button class="btn sm danger" type="button" data-del-yes="${esc(m.id)}">Delete</button>
+        <button class="btn ghost sm" type="button" data-del-no>Cancel</button><div class="msg"></div></div>` : "";
+    const fixForm = editing && fixing === m.id ? `<form class="fixform" data-id="${esc(m.id)}" autocomplete="off">
+        <span>${esc(m.home_player || "?")}</span>
+        <input type="number" name="hg" min="0" max="30" required value="${m.home_goals}" aria-label="Home goals">
+        <span>–</span>
+        <input type="number" name="ag" min="0" max="30" required value="${m.away_goals}" aria-label="Away goals">
+        <span>${esc(m.away_player || "?")}</span>
+        <span style="flex-basis:100%;height:0"></span>
+        <span>pens (only if level)</span>
+        <input type="number" name="hp" min="0" max="30" value="${m.home_pens ?? ""}" aria-label="Home penalties">
+        <span>–</span>
+        <input type="number" name="ap" min="0" max="30" value="${m.away_pens ?? ""}" aria-label="Away penalties">
+        <button class="btn sm">Save</button><button class="btn ghost sm" type="button" data-fix-cancel>Cancel</button>
+        <div class="msg"></div></form>` : "";
+    const open = expanded.has(m.id);
+    html += `<div class="match${open ? " open" : ""}" data-expand="${esc(m.id)}" title="${open ? "Hide" : "Show"} the goal minutes">
+      <span class="t">${timeLabel(m.played_at)}<i class="chev">${open ? "▾" : "▸"}</i></span>
       <div class="side home ${hw ? "won" : aw ? "lost" : ""}"><b>${esc(m.home_player || "?")}</b><small>${esc(team(m, "home"))}</small></div>
       <div class="score">${m.home_goals} – ${m.away_goals}</div>
       <div class="side ${aw ? "won" : hw ? "lost" : ""}"><b>${esc(m.away_player || "?")}</b><small>${esc(team(m, "away"))}</small></div>
-      ${notes.length ? `<div class="notes">${notes.join("")}</div>` : ""}
-      ${counts(m) ? `<div class="roast">${esc(roast(m))}</div>` : ""}
+      ${notes.length ? `<div class="notes">${notes.join("")}</div>` : ""}${fixForm}${delAsk}
+      ${counts(m) && !m.live ? `<div class="roast">${esc(roast(m))}</div>` : ""}
+      ${open ? `<div class="mdetail">${goalsDetail(m)}</div>` : ""}
     </div>`;
   }
-  if (ms.length > shown) html += `<button class="more" id="more">More (${ms.length - shown})</button>`;
+  if (rs.length > shown) html += `<button class="more" id="more">More (${rs.length - shown})</button>`;
   html += `</div>`;
 
   $("content").innerHTML = html;
@@ -1111,11 +1300,11 @@ function showTab() {
   $("live-content").hidden = tab !== "live";
   $("banter-content").hidden = tab !== "awards";
   $("players-sec").hidden = tab !== "players";
-  $("lock").hidden = editing || !(tab === "delete" || (tab === "players" && lockAsked));
+  $("lock").hidden = editing || !(tab === "delete" || (["players", "standings"].includes(tab) && lockAsked));
   $("danger-zone").hidden = !(tab === "delete" && editing);
   $("unlock-cancel").hidden = tab === "delete";
   $("lock-text").textContent = tab === "delete" ? "Enter the group PIN to delete matches."
-                                                : "Enter the group PIN to add or remove players.";
+    : tab === "standings" ? "Enter the group PIN to edit or delete a result." : "Enter the group PIN to add or remove players.";
   renderDanger();
 }
 
@@ -1127,11 +1316,14 @@ async function tryRemembered() {         // unlock silently with a PIN saved on 
 function setEditing(on) {
   editing = on;
   renaming = null;
-  if (!on) lockAsked = false;
+  fixing = null;
+  deleting = null;
+  if (!on) { lockAsked = false; editAsk = false; }
   $("adder").hidden = !on;
   $("manage-btn").textContent = on ? "🔓 Lock" : "🔒 Manage";
   showTab();
   renderPlayers();
+  render();
   if (on && tab === "players") $("new-name").focus();
 }
 
@@ -1155,7 +1347,76 @@ $("manage-btn").addEventListener("click", async () => {
   $("pin").focus();
 });
 $("relock-btn").addEventListener("click", () => setEditing(false));
-$("unlock-cancel").addEventListener("click", () => { lockAsked = false; showTab(); });
+
+// ------------------------------------------------------ fixing a score ---
+// A misread final score is corrected by hand (PIN needed): public.edit_match_score.
+$("content").addEventListener("change", (e) => {
+  if (e.target.id !== "res-player") return;
+  resPlayer = e.target.value;
+  shown = 5;
+  render();
+});
+$("content").addEventListener("click", async (e) => {
+  if (e.target.closest("#fix-btn")) {
+    if (editing) return setEditing(false);
+    // Edit always asks for the PIN (no silent unlock with a remembered one)
+    lockAsked = true;
+    editAsk = true;
+    showTab();
+    say("unlock-msg", "");
+    $("lock").scrollIntoView({behavior: "smooth", block: "center"});
+    $("pin").focus();
+    return;
+  }
+  const fix = e.target.closest("[data-fix]");
+  if (fix) { fixing = fix.dataset.fix; deleting = null; render(); return; }
+  if (e.target.closest("[data-fix-cancel]")) { fixing = null; render(); return; }
+  const del = e.target.closest("[data-del]");
+  if (del) { deleting = del.dataset.del; fixing = null; render(); return; }
+  if (e.target.closest("[data-del-no]")) { deleting = null; render(); return; }
+  const yes = e.target.closest("[data-del-yes]");
+  if (yes) {
+    const msg = yes.parentElement.querySelector(".msg");
+    msg.className = "msg"; msg.textContent = "Deleting…";
+    try {
+      if (!(await rpc("delete_match", {pin, match_id: yes.dataset.delYes}))) throw new Error("That match isn't there any more.");
+      deleting = null;
+      await load();
+    } catch (err) {
+      msg.className = "msg bad"; msg.textContent = err.message;
+    }
+    return;
+  }
+  // tap a result (not its buttons or forms) to show or hide its goal minutes
+  if (e.target.closest("button, form, input, select, .fixform")) return;
+  const row = e.target.closest("[data-expand]");
+  if (row) {
+    const id = row.dataset.expand;
+    expanded.has(id) ? expanded.delete(id) : expanded.add(id);
+    render();
+  }
+});
+$("content").addEventListener("submit", async (e) => {
+  const form = e.target.closest(".fixform");
+  if (!form) return;
+  e.preventDefault();
+  const msg = form.querySelector(".msg");
+  const num = (k) => form.elements[k].value.trim() === "" ? null : Number(form.elements[k].value);
+  const body = {pin, match_id: form.dataset.id, home_goals: num("hg"), away_goals: num("ag"),
+                home_pens: num("hp"), away_pens: num("ap")};
+  if ((body.home_pens === null) !== (body.away_pens === null)) {
+    msg.className = "msg bad"; msg.textContent = "Give both penalty scores, or leave both empty."; return;
+  }
+  msg.className = "msg"; msg.textContent = "Saving…";
+  try {
+    if (!(await rpc("edit_match_score", body))) throw new Error("That match isn't there any more.");
+    fixing = null;
+    await load();
+  } catch (err) {
+    msg.className = "msg bad"; msg.textContent = err.message;
+  }
+});
+$("unlock-cancel").addEventListener("click", () => { lockAsked = false; editAsk = false; showTab(); });
 $("unlock-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   const v = $("pin").value.trim();
@@ -1322,6 +1583,9 @@ async function fetchLive() {
   // a match just finished (or a new one started): refresh the table and awards too
   if (before && live && (before.match_id !== live.match_id || before.status !== live.status) && live.status !== "playing") load();
   $("live-dot").hidden = !isLive();
+  const key = (L) => L ? [L.match_id, L.status, L.home_goals, L.away_goals, L.home_player, L.away_player,
+                          Math.floor(L.minute || 0), ago(L.updated_at) >= STALE_S].join("|") : "";
+  if (key(before) !== key(live) && tab === "standings") render();   // live score moves the table
   if (!hashGiven && isLive() && tab === "standings") {     // first visit during a match: show it
     hashGiven = true;
     tab = "live";
@@ -1330,10 +1594,65 @@ async function fetchLive() {
   renderLive();
 }
 
-function liveSide(name, code, team, lead) {
+function liveSide(name, code, team, lead, rank = "") {
   const sub = team || (code && code !== "?" ? code : "");
   return `<div class="lside ${name ? (lead ? "lead" : "") : "nobody"}">${name ? avatar(name, "lg") : ""}<b>${esc(name || "not picked yet")}</b>
-    <small>${esc(sub)}</small></div>`;
+    <small>${esc(sub)}</small>${rank}</div>`;
+}
+
+// Goal timeline: when each goal went in, plus a tag for a comeback or a blown lead.
+function timeline(L) {
+  const goals = Array.isArray(L.goals) ? L.goals : [];
+  if (!goals.length) return "";
+  const name = (side) => L[`${side}_player`] || L[`${side}_team`] || L[`${side}_code`] || side;
+  const end = Math.max(90, Math.ceil(L.minute || 0), ...goals.map((g) => g.m));
+  const pct = (m) => Math.min(100, Math.max(0, m / end * 100)).toFixed(1);
+  let ph = 0, pa = 0, leadH = 0, leadA = 0;      // biggest lead each side held
+  const rows = [], marks = [];
+  for (const g of goals) {
+    if (g.pre) {
+      rows.push(`<li><span class="pre">Already ${g.h}–${g.a} at ${g.m}' when tracking started</span></li>`);
+    } else {
+      const side = g.h > ph ? "home" : g.a > pa ? "away" : null;
+      const who = side ? `⚽ ${esc(name(side))}${g.h - ph + g.a - pa > 1 ? " ×" + (g.h - ph + g.a - pa) : ""}` : "";
+      rows.push(`<li><span class="h">${side === "home" ? who : ""}</span>
+        <span class="mid"><small>${g.m}'</small><b>${g.h} – ${g.a}</b></span><span class="a">${side === "away" ? who : ""}</span></li>`);
+      if (side) marks.push(`<i class="tl-g ${side}" style="left:${pct(g.m)}%" title="${g.m}' ${esc(name(side))} · ${g.h}–${g.a}">⚽</i>`);
+    }
+    ph = g.h; pa = g.a;
+    leadH = Math.max(leadH, g.h - g.a); leadA = Math.max(leadA, g.a - g.h);
+  }
+  const d = L.home_goals - L.away_goals, over = L.status === "ended";
+  const tags = [];
+  const lead = (n) => `${n}-goal lead`;
+  if (d > 0 && leadA > 0) tags.push(`<span class="comeback">🔄 Comeback: ${esc(name("home"))} from ${leadA} down</span>`);
+  if (d < 0 && leadH > 0) tags.push(`<span class="comeback">🔄 Comeback: ${esc(name("away"))} from ${leadH} down</span>`);
+  if (leadH > 0 && (d < 0 || (d === 0 && leadH >= 2)))
+    tags.push(`<span class="bottle">🍾 Bottle job: ${esc(name("home"))} ${over ? "blew" : "has blown"} a ${lead(leadH)}</span>`);
+  if (leadA > 0 && (d > 0 || (d === 0 && leadA >= 2)))
+    tags.push(`<span class="bottle">🍾 Bottle job: ${esc(name("away"))} ${over ? "blew" : "has blown"} a ${lead(leadA)}</span>`);
+  if (d === 0 && (leadH === 1 || leadA === 1) && !tags.length)
+    tags.push(`<span>😬 ${esc(name(leadH ? "home" : "away"))} let the lead slip</span>`);
+  return `<div class="lh2h tl"><span>Goals</span>
+    <div class="tl-bar"><div class="now" style="width:${pct(over ? end : L.minute || 0)}%"></div>
+      <div class="ht" style="left:${pct(45)}%"></div>${marks.join("")}</div>
+    <div class="tl-ticks"><span>0'</span><span>45'</span><span>${end}'</span></div>
+    <ol class="tl-list">${rows.join("")}</ol>${tags.length ? `<div class="tl-tags">${tags.join("")}</div>` : ""}</div>`;
+}
+
+// The live card's ranking: each player's all-time rank with the score as it stands,
+// and everyone else the live score moves (all-time table, not shown on this tab).
+function liveRank(L) {
+  const lm = liveMatch();
+  const ended = !lm && all.find((m) => m.id === L.match_id);
+  if (!lm && !ended) return null;
+  const mv = movement(lm ? all : all.filter((m) => counts(m)), lm);
+  if (!mv.before || (!lm && mv.ref.id !== L.match_id)) return null;   // full time: only if it's the last match
+  const pos = (n) => mv.st.findIndex((s) => s.name === n);
+  const tag = (n) => { const i = pos(n); return i < 0 ? "" : `<span class="lrank">#${i + 1}${moveTag(n, i, mv)}</span>`; };
+  const others = mv.st.map((s, i) => ({n: s.name, i, t: moveTag(s.name, i, mv)}))
+    .filter((o) => o.t && ![L.home_player, L.away_player].includes(o.n));
+  return {tag, others};
 }
 
 const FT_SHOW_S = 60;
@@ -1360,10 +1679,14 @@ function renderLive() {
   const hg = L.home_goals, ag = L.away_goals;
   const foot = stale ? `<p class="lfoot warn">No update from the tracker for ${agoLabel(age).replace(" ago", "")}. Is it still running?</p>`
     : `<p class="lfoot">${L.started_at ? `Kicked off ${timeLabel(L.started_at)} · ` : ""}updated ${agoLabel(age)}</p>`;
+  const rk = liveRank(L);
+  const rank = (n) => rk && n ? rk.tag(n) : "";
+  const others = rk && rk.others.length ? `<div class="lothers"><span>Also moves:</span> ${rk.others
+    .map((o) => `<b>${esc(o.n)}</b> #${o.i + 1}${o.t}`).join(" · ")}</div>` : "";
   let html = `<div class="livecard">${badge}
-    <div class="lrow">${liveSide(L.home_player, L.home_code, L.home_team, outcome(L, "home") === "W")}
+    <div class="lrow">${liveSide(L.home_player, L.home_code, L.home_team, outcome(L, "home") === "W", rank(L.home_player))}
       <div class="lscore">${hg} – ${ag}${L.home_pens != null && L.away_pens != null
-        ? `<div class="lpens">pens ${L.home_pens} – ${L.away_pens}</div>` : ""}</div>${liveSide(L.away_player, L.away_code, L.away_team, outcome(L, "away") === "W")}</div>${foot}</div>`;
+        ? `<div class="lpens">pens ${L.home_pens} – ${L.away_pens}</div>` : ""}</div>${liveSide(L.away_player, L.away_code, L.away_team, outcome(L, "away") === "W", rank(L.away_player))}</div>${others}${foot}</div>${timeline(L)}`;
 
   // their record against each other before this match
   const a = L.home_player, b = L.away_player;
@@ -1381,7 +1704,7 @@ function renderLive() {
   el.innerHTML = html;
 }
 
-setInterval(() => { if (!document.hidden && tab === "live") fetchLive(); }, LIVE_POLL_MS);
+setInterval(() => { if (!document.hidden && ["live", "standings"].includes(tab)) fetchLive(); }, LIVE_POLL_MS);
 
 readHash();
 showTab();

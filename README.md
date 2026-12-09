@@ -29,15 +29,22 @@ used to work out the teams.
    arrives after full time never changes the finished match.
    **Fallback, the goal banner**: only when no preview was seen at all. The first goal
    banner gives the teams and asks who has each.
-4. **During the match**: the scoreboard is read once a second, and a score only changes
-   after 2 identical reads. The **goal banner** after each goal (`ENG [crest] 0 [ball] 1
-   [crest] MEX`) is the second source: 2 identical reads of it register the goal too,
-   but only if it's the live score plus exactly one goal (anything else is a misread).
-5. **End**: the **MATCH RESULTS** screen ends the match at once, and its big score (read
-   the same twice) confirms the score.
-   It never overrides the live score (scoreboard + banners): it's re-read while it's up
-   and the match ends at once when a read agrees. A read that never agrees (3-2 read as
-   "9-2") is logged and the live score is saved; the screen still proves full time.
+4. **Kickoff and the score: the banner.** The scoreboard font is too unreliable for the
+   score, so the **banner** (`ENG [crest] 0 [ball] 1 [crest] MEX`) is the score:
+   * the **0-0 banner** at kickoff starts the match (one read). If it was missed
+     (tracker started mid-match), a scoreboard clock counting up starts it instead;
+   * every **goal banner** sets the score at once (one read; it's read every second, even
+     while the scoreboard is up). It never goes down; a
+     jump (0-0 then 2-0) means a banner was missed and is accepted;
+   * a 0-0 banner after 90' is the next kickoff (rematch): the finished match ends at once.
+   **The scoreboard is the clock only** (its score is ignored). A minute is trusted only if
+   it follows on from the previous trusted read (counting up at a plausible rate), or once
+   3 new reads count up together (after half time). Each goal is stamped with the last
+   trusted minute, so one bad read ("21'" as "81'") can't put a goal at the wrong time.
+5. **End**: the **MATCH RESULTS** screen ends the match at once (its score read the same
+   twice). It may **add one goal per side** that the banners missed (a late goal whose
+   banner was skipped); it never lowers the score. A read that doesn't fit (3-2 read as
+   "9-2") is logged and re-read; the screen still proves full time.
    Without that screen, full time is 90'+ and the scoreboard gone for 45 s (so a goal replay in
    added time doesn't end it early); if MATCH RESULTS shows up within 3 minutes after, it
    still corrects the score. Extra time and penalties
@@ -177,6 +184,37 @@ on that phone). Then you can:
   shows how many matches will go before you confirm (tap twice), and this **can't be
   undone**.
 
+### Live tab and live table
+- **📺 Live** shows the score, a **goal timeline** (a bar from 0' to 90' with every goal,
+  and the minute and score after each one) and tags such as *🔄 Comeback: Itqan from 2
+  down* or *🍾 Bottle job: Dimas has blown a 2-goal lead*. Under it is the **all-time
+  ranking**.
+- While a match is on (both players picked), it **counts in the tables as it stands**:
+  on the Live tab's ranking and the Standings table, marked **LIVE**, with ▲/▼ showing who
+  moved because of the live score. A goal that changes who's ahead moves them within a
+  few seconds; at full time the real result takes over.
+- The timeline needs the `goals` column in the `live` table: **re-run
+  `supabase/schema.sql`** once. Until then the tracker sends live updates without it.
+
+### Results: filter, goal minutes, records, edit and delete
+* **Filter**: the player menu next to *Results* shows only that player's matches.
+* **Tap a result** to open it: the goal timeline and the minute of every goal (matches
+  recorded from now on; older ones have no minutes saved).
+* **Record tags**, always compared against every result ever (not just the period
+  shown): 🏆 biggest win ever, ⚽ most goals ever, 🔄 biggest comeback ever and 🍾 biggest
+  bottle job ever (2+ goals, from the goal minutes), ⚡ fastest goal ever, and 🥊 the biggest
+  head-to-head win between those two players. Ties all get the tag; hover for details.
+* **✏️ Edit** always asks for the group PIN first. Each result then has **✏️ Edit score**
+  (type the right score, and penalties only for a level score; the match shows
+  **✏️ fixed** and the table, head to head and awards follow at once) and **🗑️ Delete**
+  (asks once more, then removes the match for good).
+This needs the `score_edited` and `goals` columns and the `edit_match_score` and
+`delete_match` functions: **re-run `supabase/schema.sql`** in the Supabase SQL editor
+once (it's safe to re-run). Until then the tracker uploads without the goal minutes.
+The fix is made online only: the gaming PC's own copy (pre-filled names, *Today's
+matches* in the tray) keeps the old score, and it never re-uploads a match it has
+already sent unless that match changes there.
+
 ### Starting fresh after testing
 Deleting on the page removes matches online. The gaming PC keeps its own copy (used for
 pre-filled names and the tray's *Today's matches*), so clear that too, with the tracker
@@ -199,6 +237,8 @@ games never go online at all.
 | Rename history | `GET  {url}/rest/v1/player_renames?select=old_name,new_name&order=id` |
 | Remove a player | `POST {url}/rest/v1/rpc/remove_player` `{"player_name": "Arif", "pin": "…"}` |
 | Delete matches | `POST {url}/rest/v1/rpc/delete_matches` `{"pin": "…", "from_date": "2026-12-01", "to_date": "2026-12-08"}` (either date may be `null`; both `null` = everything) → number deleted |
+| Delete one match | `POST {url}/rest/v1/rpc/delete_match` `{"pin": "…", "match_id": "…"}` → `true` (`false` = no such match) |
+| Fix a score | `POST {url}/rest/v1/rpc/edit_match_score` `{"pin": "…", "match_id": "…", "home_goals": 3, "away_goals": 2, "home_pens": null, "away_pens": null}` → `true` (`false` = no such match). Goals 0-30; pens both `null`, or both set on a level score with a winner |
 
 Send the publishable key in an `apikey` header. A wrong PIN is refused (after a 1 s delay).
 ```powershell
@@ -227,11 +267,16 @@ kept out of the GitHub repo by `.gitignore`, so the gaming PC never gets them an
 .\.venv\Scripts\python -m tools.replay_test samples        # what each screenshot reads as
 .\.venv\Scripts\python -m tools.fake_supabase              # local stand-in for Supabase + the page
 ```
-With `fake_supabase` running, open
-`http://127.0.0.1:54321/?api=http://127.0.0.1:54321&key=local-anon` to see the page with
-this PC's real matches (add `--demo` for made-up ones). Run the tracker with
-`--local-live` to try the **📺 Live** tab against it: only live updates go there, saved
-matches still go to the real Supabase. Its PIN is `1234`; deleting there only hides
+With `fake_supabase` running, open **`http://127.0.0.1:54321/`**: it is a complete
+local test environment. The server hands the page its own settings (title *FC Nights
+(local test)*, pointing at itself), so `docs/config.js` and the real Supabase are never
+touched. It shows this PC's real matches, read-only (add `--demo` for made-up ones).
+Score fixes, renames and deletes there only change what it shows until it restarts. Run the tracker with
+**`--local`** (`.\.venv\Scripts\python -m tracker.main --local --always`) for a full
+local test: matches and live updates both go to the local server, saved in
+`data\local-test.db`, so your real database and Supabase are never touched (best with
+`fake_supabase --demo`, which keeps uploaded matches). `--local-live` sends only live
+updates there; saved matches still go to the real Supabase. Its PIN is `1234`; deleting there only hides
 matches until it restarts.
 
 Live updates add one tiny upload when something changes (kickoff, a goal, the minute,

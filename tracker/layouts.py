@@ -17,7 +17,7 @@ from __future__ import annotations
 import re
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageFilter
 from scipy import ndimage
 
 from . import ocr
@@ -296,8 +296,8 @@ def compose(frame: Image.Image, layout: dict[str, Box],
     return line
 
 
-_NUM = r"([0-9OoDQIlL|SZsBG]{1,2})"
-_CLOCK = r"([0-9OoDQIlL|SsZG]{1,3})\s*\W?[:.;,]\s*([0-9OoDQIlL|SsZG]{2})"   # "93:os" = 93:05
+_NUM = r"([0-9OoDQIlL|SZzaBsG]{1,2})"            # heavy fonts read "2" as "a"
+_CLOCK = r"([0-9OoDQIilL|SsZzaG]{1,3})\s*(?:\W?[:.;,]|t)\s*([0-9OoDQIilL|SsZzaG]{2})"   # "93:os" = 93:05, "aa:oa" = 22:02
 _TEAM = r"([A-Za-z0-9]{2,4})"
 
 
@@ -309,6 +309,23 @@ def _head_ok(text: str, has_teams: bool) -> bool:
     return re.match(head, text + " ") is not None
 
 
+def parse_clock_only(text: str) -> Reading | None:
+    """The clock at the end of a line whose other fields didn't read ("1 0 aeR 18:17").
+    Score -1 = unknown (the score comes from the goal banner)."""
+    text = " ".join(text.split())
+    text = re.sub(r"(?<= )([0-9OoIlS|za]{2})[8B]([0-9OoIlS|za]{2})$", r"\1:\2", text)
+    m = re.search(rf"(?:^|\s){_CLOCK}$", text)
+    if not m or len(text.split()) < 3:
+        return None
+    try:
+        mins, secs = int(m.group(1).translate(_DIGIT_FIX)), int(m.group(2).translate(_DIGIT_FIX))
+    except ValueError:
+        return None
+    if secs >= 60 or mins > 130:
+        return None
+    return Reading(NO_TEAM, NO_TEAM, -1, -1, mins + secs / 60.0)
+
+
 def parse_line(text: str, has_teams: bool) -> Reading | None:
     """Parse the composite line. Fields are in a known order, so this is strict.
 
@@ -317,10 +334,17 @@ def parse_line(text: str, has_teams: bool) -> Reading | None:
     """
     text = " ".join(text.split())
     head = rf"^{_TEAM}\s+{_NUM}\s+{_NUM}\s+{_TEAM}" if has_teams else rf"^{_NUM}\s+{_NUM}"
-    m = re.match(head + rf"\s+{_CLOCK}$", text) or \
-        re.match(head + r"\s+([0-9OoIlS|]{2})[8B]([0-9OoIlS|]{2})$", text)   # colon read as 8: 27831
+    text = re.sub(r"(?<= )([0-9OoIlS|za]{2})[8B]([0-9OoIlS|za]{2})$", r"\1:\2", text)   # colon read as 8: 27831
+    m = re.match(head + rf"\s+{_CLOCK}$", text)
     if m:
         g = list(m.groups())
+    elif has_teams and (m := re.match(rf"^{_NUM}\s+{_NUM}\s+{_TEAM}\s+{_CLOCK}$", text)):
+        # Home code not read (heavy fonts like the international board drop "ARG"),
+        # but score and clock are: still a reading. Codes don't name the teams (Match
+        # Preview does) and don't decide anything mid-match.
+        g = [NO_TEAM] + list(m.groups())
+    elif has_teams and (m := re.match(rf"^{_TEAM}\s+{_NUM}\s+{_NUM}\s+{_CLOCK}$", text)):
+        g = list(m.groups()[:3]) + [NO_TEAM] + list(m.groups()[3:])          # away code not read
     else:
         m = re.match(head + r"(?:\s+\S+)?$", text) if has_teams else None
         if not m:                          # without team codes a lone pair of digits is too weak
@@ -328,10 +352,10 @@ def parse_line(text: str, has_teams: bool) -> Reading | None:
         g = list(m.groups()) + [None, None]
     if has_teams:
         home, hs, as_, away, mm, ss = g
-        home = home.upper().translate(_LETTER_FIX)
-        away = away.upper().translate(_LETTER_FIX)
-        if not (home.isalpha() and away.isalpha()):      # same code twice = a mirror match
-            return None
+        home = home if home == NO_TEAM else home.upper().translate(_LETTER_FIX)
+        away = away if away == NO_TEAM else away.upper().translate(_LETTER_FIX)
+        if home == away == NO_TEAM or not all(c == NO_TEAM or c.isalpha() for c in (home, away)):
+            return None                                  # (same code twice = a mirror match: fine)
     else:
         hs, as_, mm, ss = g
         home = away = NO_TEAM
@@ -363,6 +387,7 @@ class ScoreboardReader:
     def read(self, frame: Image.Image,
              screen_size: tuple[int, int] | None = None) -> tuple[Reading | None, str | None]:
         names = sorted(self.layouts, key=lambda n: n != self.last)
+        texts: dict[str, str] = {}
         for name in names:
             layout = self.layouts[name]
             line = compose(frame, layout, self._cache, screen_size)
@@ -370,6 +395,7 @@ class ScoreboardReader:
                 continue
             has_teams = "home" in layout
             text = ocr.read_text(line, scale=1)
+            texts[name] = text
             r = parse_line(text, has_teams)
             if (r is None or r.minute is None) and _head_ok(text, has_teams):
                 # Looks like this board but the digits didn't read: blurry video fills
@@ -381,7 +407,19 @@ class ScoreboardReader:
                     if r2 and r2.minute is not None:
                         r = r2
                         break
+            if (r is None or r.minute is None) and re.search(rf"(?:^|\s){_NUM}\s+{_NUM}(?:\s|$)", text):
+                # Very heavy letters (international board: "ARG 1 0 GER" read as
+                # "1 0 aeR"): thinning the whole line's strokes once reads most of them.
+                r2 = parse_line(ocr.read_text(line.filter(ImageFilter.MaxFilter(3)), scale=1), has_teams)
+                if r2 and (r is None or r2.minute is not None):
+                    r = r2
             if r:
                 self.last = name
                 return r, name
+        # Only the clock is needed now (the banner is the score): on the board that
+        # was read last, a line that ends in a clean clock still gives the minute.
+        if self.last in texts:
+            r = parse_clock_only(texts[self.last])
+            if r is not None:
+                return r, self.last
         return None, None

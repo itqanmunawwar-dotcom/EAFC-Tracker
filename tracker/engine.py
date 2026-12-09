@@ -237,11 +237,20 @@ class Engine:
         """The goal banner, if showing (the scoreboard is hidden while it is).
         Its names are only OCR'd while this match still needs them."""
         b = banner.read(self.screen.grab, self.screen.size, names=self._wants_banner_names(m))
+        if b is not None and b.score is not None:
+            log.debug("banner read %d-%d", *b.score)
         if (b is not None and b.score is not None and b.score != (m.home_goals, m.away_goals)
                 and (self._banner_seen is None or self._banner_seen.score != b.score)):
             log.info("goal banner: %d-%d (was %d-%d)", *b.score, m.home_goals, m.away_goals)
         self._banner_seen = b
         return b
+
+    def _read_kickoff_banner(self) -> banner.Banner | None:
+        b = banner.read(self.screen.grab, self.screen.size, names=False)
+        if b is not None and b.score == (0, 0) and (self._banner_seen is None or self._banner_seen.score != (0, 0)):
+            log.info("banner 0-0 (kickoff?)")
+        self._banner_seen = b
+        return b if b is not None and b.score is not None else None
 
     def _check_banner(self, m: Match, b: banner.Banner | None) -> None:
         """Fallback when no Match Preview registered this match: on the first goal
@@ -301,8 +310,10 @@ class Engine:
             self._final_prev = f
         b = None
         cur = self.tracker.current
-        if r is None and p is None and f is None and cur is not None:
-            b = self._read_banner(cur)           # scoreboard hidden: goal banner?
+        if p is None and f is None:
+            # The banner is the score (0-0 at kickoff starts the match, then every goal
+            # banner sets it). Read every tick: it can show while the board is up.
+            b = self._read_banner(cur) if cur is not None else self._read_kickoff_banner()
         self._handle(now, self.tracker.feed(now, r, p, f, goal=b.score if b else None))
         if cur is not None and self.tracker.current is cur and r is None and p is None and f is None:
             self._check_banner(cur, b)

@@ -159,11 +159,20 @@ def main() -> None:
                     help="send ONLY live updates to the local test server (tools.fake_supabase, "
                          f"default {LOCAL_LIVE_URL}) to try the Live tab without Supabase. "
                          "Saved matches are not uploaded or marked as uploaded.")
+    ap.add_argument("--local", nargs="?", const=LOCAL_LIVE_URL, metavar="URL",
+                    help="local test environment: matches AND live updates go to the local test "
+                         f"server (tools.fake_supabase, default {LOCAL_LIVE_URL}), saved in "
+                         "data/local-test.db. Your real database and Supabase are not touched.")
     args = ap.parse_args()
 
     setup_logging()
     cfg = config.load()
-    store = Store()
+    if args.local:
+        cfg = {**cfg, "supabase": {"url": args.local, "key": LOCAL_LIVE_KEY}}
+        store = Store(DB_PATH.with_name("local-test.db"))
+        log.info("LOCAL TEST MODE: matches and live -> %s, saved in data/local-test.db", args.local)
+    else:
+        store = Store()
     root = tk.Tk()
     root.withdraw()
 
