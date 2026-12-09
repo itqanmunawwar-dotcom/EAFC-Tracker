@@ -714,3 +714,46 @@
     .fc-stats b { font-size: 10px; }
   }
   @media (prefers-reduced-motion: reduce) { .fc-card { transition: none; } .fc-card:hover { transform: none; } }
+
+  /* ---------- Fluid responsive layout for any screen size ---------- */
+  html, body { overflow-x: clip; }
+  main {
+    width: 100%;
+    max-width: min(1160px, 100%);
+    padding: clamp(14px, 3vw, 28px) clamp(10px, 3vw, 24px) 48px;
+  }
+  h1 { font-size: clamp(22px, 4vw, 32px); }
+  .tabs { -webkit-overflow-scrolling: touch; }
+  .sec-head { flex-wrap: wrap; gap: 8px; }
+  .res-tools { flex-wrap: wrap; max-width: 100%; }
+  .banter { grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); }
+  .lscore { font-size: clamp(30px, 8vw, 52px); }
+  .card, .h2h { max-width: 100%; -webkit-overflow-scrolling: touch; }
+  .filter .field { flex: 1 1 150px; }
+  .filter .field select, .filter .field input { width: 100%; min-width: 0; }
+  .filter .field:first-child select { min-width: 0; }
+
+  @media (max-width: 520px) {
+    .tabs button { padding: 7px 11px; font-size: 13px; }
+    .prow.prow-card {
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      gap: 10px;
+    }
+    .prow.prow-card .pinfo { width: 100%; }
+    .prow.prow-card .teams { justify-content: center; }
+    .prow.prow-card .pact { width: 100%; justify-content: center; }
+    .prow.prow-card .ren { width: 100%; justify-content: center; }
+  }
+
+  @media (max-width: 420px) {
+    .match { grid-template-columns: 38px 1fr auto 1fr; gap: 6px; padding: 9px 10px; }
+    .match .t { font-size: 11px; }
+    .score { font-size: 15px; min-width: 46px; padding: 2px 4px; }
+    .lrow { gap: 8px; }
+    .lside b { font-size: 15px; }
+    .av.lg { width: 52px; height: 52px; font-size: 22px; }
+    .avw.lg { width: 52px; }
+    th, td { padding: 7px 4px; font-size: 13px; }
+  }
