@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import type { BadutInfo, DateRange, Match } from "../types";
 import { FRAMES, counts, getBanter, shortDay, winLose } from "../lib/stats";
+import { dateShort, tehTarik } from "../lib/extras";
 import { Avatar } from "./Avatar";
 
 interface AwardsTabProps {
@@ -25,6 +26,8 @@ export function AwardsTab({ all, periodMatches, range, badut }: AwardsTabProps) 
         .slice(0, FRAMES.length),
     [all]
   );
+
+  const debts = useMemo(() => tehTarik(all), [all]);
 
   return (
     <>
@@ -52,6 +55,29 @@ export function AwardsTab({ all, periodMatches, range, badut }: AwardsTabProps) 
         <div className="empty">
           Belum cukup game nak membahan. Mai main lagi, jangan lembik!
         </div>
+      )}
+
+      <h2>🧾 Hutang Teh Tarik · sepanjang zaman</h2>
+      {debts.length > 0 ? (
+        <div className="card debts">
+          {debts.map((d) => (
+            <div key={d.name} className="debt">
+              <Avatar name={d.name} size="sm" isBadut={badut.names.includes(d.name)} />
+              <div className="debt-who">
+                <b>{d.name}</b>
+                <small>terakhir jadi badut {dateShort(d.last)}</small>
+              </div>
+              <span className="debt-cups" aria-hidden="true">
+                {"🥤".repeat(Math.min(d.owes, 5))}
+                {d.owes > 5 ? "+" : ""}
+              </span>
+              <strong>{d.owes}</strong>
+            </div>
+          ))}
+          <p className="lfoot debt-note">Badut setiap sesi hutang satu round. Bayar dulu baru boleh sembang.</p>
+        </div>
+      ) : (
+        <div className="empty">Takde hutang lagi. Tunggu sesi ada 3 game.</div>
       )}
 
       <h2>🖼️ Dinding Malu · sepanjang zaman</h2>
