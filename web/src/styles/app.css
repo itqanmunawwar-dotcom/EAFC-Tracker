@@ -736,15 +736,19 @@
   @media (max-width: 520px) {
     .tabs button { padding: 7px 11px; font-size: 13px; }
     .prow.prow-card {
-      flex-direction: column;
+      flex-direction: row;
+      flex-wrap: nowrap;
       align-items: center;
-      text-align: center;
       gap: 10px;
+      padding: 10px;
     }
-    .prow.prow-card .pinfo { width: 100%; }
-    .prow.prow-card .teams { justify-content: center; }
-    .prow.prow-card .pact { width: 100%; justify-content: center; }
-    .prow.prow-card .ren { width: 100%; justify-content: center; }
+    .prow.prow-card .fc-card { width: 118px; }
+    .prow.prow-card .fc-ovr { font-size: 20px; }
+    .prow.prow-card .fc-portrait { width: 52px; height: 52px; }
+    .prow.prow-card .fc-initial { font-size: 22px; }
+    .prow.prow-card .fc-name { font-size: 11.5px; }
+    .prow.prow-card .fc-stats span { font-size: 6.5px; }
+    .prow.prow-card .fc-stats b { font-size: 9.5px; }
   }
 
   @media (max-width: 420px) {
