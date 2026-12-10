@@ -35,8 +35,27 @@ function serveDocsAssets(): Plugin {
   };
 }
 
+/** After a build, delete docs/assets/index-* files the new docs/index.html doesn't load.
+ *  (emptyOutDir stays off so docs/config.js and docs/photos survive.) */
+function pruneOldAssets(): Plugin {
+  return {
+    name: "prune-old-assets",
+    apply: "build",
+    closeBundle() {
+      const assetsDir = path.join(docsDir, "assets");
+      const html = fs.readFileSync(path.join(docsDir, "index.html"), "utf8");
+      if (!fs.existsSync(assetsDir)) return;
+      for (const f of fs.readdirSync(assetsDir)) {
+        if (/^index-.+\.(js|css)$/.test(f) && !html.includes(`assets/${f}`)) {
+          fs.unlinkSync(path.join(assetsDir, f));
+        }
+      }
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react(), serveDocsAssets()],
+  plugins: [react(), serveDocsAssets(), pruneOldAssets()],
   base: "./",
   publicDir: false,
   build: {

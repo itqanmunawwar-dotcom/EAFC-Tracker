@@ -55,7 +55,8 @@ export function LiveTab({ live, liveErr, all, badut }: LiveTabProps) {
 
   const lm = getLiveMatch(L, all);
   const ended = !lm && all.find((m) => m.id === L.match_id);
-  const mv = lm || ended ? getMovement(lm ? all : all.filter(counts), lm) : null;
+  // ranks and arrows from the all-time points-per-game table
+  const mv = lm || ended ? getMovement(lm ? all : all.filter(counts), lm, "ppg") : null;
   const hasRank = Boolean(mv && mv.before && (lm || mv.ref?.id === L.match_id));
 
   const renderRank = (name: string | null) => {

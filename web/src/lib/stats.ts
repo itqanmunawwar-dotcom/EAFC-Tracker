@@ -193,8 +193,21 @@ export const inRange = (m: Match, r: { from: string | null; to: string | null })
 
 export type StandingsMode = "pts" | "ppg";
 
-export function buildTable(matches: Match[], mode: StandingsMode = "pts"): TableRow[] {
+/** limit: count only each player's last `limit` games (0 = every game). matches: newest first. */
+export function buildTable(matches: Match[], mode: StandingsMode = "pts", limit = 0): TableRow[] {
   const t: Record<string, TableRow> = {};
+  let keep: Set<string> | null = null;               // "matchId:side" inside the player's window
+  if (limit > 0) {
+    keep = new Set();
+    const seen: Record<string, number> = {};
+    for (const m of matches) {
+      if (!counts(m)) continue;
+      for (const side of ["home", "away"] as const) {
+        const me = m[`${side}_player`]!;
+        if ((seen[me] = (seen[me] || 0) + 1) <= limit) keep.add(`${m.id}:${side}`);
+      }
+    }
+  }
   const row = (p: string): TableRow =>
     (t[p] ??= {
       name: p,
@@ -218,6 +231,7 @@ export function buildTable(matches: Match[], mode: StandingsMode = "pts"): Table
       [m.away_player!, m.away_goals, m.home_goals, "away"],
     ];
     for (const [me, gf, ga, side] of sides) {
+      if (keep && !keep.has(`${m.id}:${side}`)) continue;
       const s = row(me);
       const res = outcome(m, side);
       s.p++;
@@ -252,12 +266,13 @@ export function buildTable(matches: Match[], mode: StandingsMode = "pts"): Table
 export function getMovement(
   ms: Match[],
   lm: Match | null,
-  mode: StandingsMode = "pts"
+  mode: StandingsMode = "pts",
+  limit = 0
 ): MovementInfo {
   const ref = lm || ms.find(counts) || null;
-  const st = buildTable(lm ? [lm, ...ms] : ms, mode);
+  const st = buildTable(lm ? [lm, ...ms] : ms, mode, limit);
   if (!ref) return { st, before: null, ref: null, why: "" };
-  const before = buildTable(lm ? ms : ms.filter((m) => m !== ref), mode).map((s) => s.name);
+  const before = buildTable(lm ? ms : ms.filter((m) => m !== ref), mode, limit).map((s) => s.name);
   return {
     st,
     before,

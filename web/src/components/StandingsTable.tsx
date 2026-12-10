@@ -9,6 +9,7 @@ interface StandingsTableProps {
   badut: BadutInfo;
   compact?: boolean;
   mode?: StandingsMode;
+  limit?: number;          // each player's last N games only (0 = all)
 }
 
 export function StandingsTable({
@@ -18,8 +19,9 @@ export function StandingsTable({
   badut,
   compact = false,
   mode = "pts",
+  limit = 0,
 }: StandingsTableProps) {
-  const mv = getMovement(matches, liveMatch, mode);
+  const mv = getMovement(matches, liveMatch, mode, limit);
   const st = mv.st;
   if (!st.length) return null;
 

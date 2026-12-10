@@ -14,6 +14,7 @@ import {
   timeLabel,
   type StandingsMode,
 } from "../lib/stats";
+import { GamesPicker } from "./GamesPicker";
 import { GoalTimeline } from "./GoalTimeline";
 import { RecapButton } from "./RecapButton";
 import { StandingsTable } from "./StandingsTable";
@@ -55,6 +56,7 @@ export function StandingsTab({
 }: StandingsTabProps) {
   const [resPlayer, setResPlayer] = useState("");
   const [tableMode, setTableMode] = useState<StandingsMode>("pts");
+  const [lastN, setLastN] = useState(0);             // Cumulative: each player's last N games (0 = all)
   const [shown, setShown] = useState(5);
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
   const [fixingId, setFixingId] = useState<string | null>(null);
@@ -192,6 +194,7 @@ export function StandingsTab({
               >
                 Cumulative
               </button>
+              {tableMode === "pts" && <GamesPicker value={lastN} onChange={setLastN} />}
               <button
                 type="button"
                 className={`btn sm${tableMode === "ppg" ? "" : " ghost"}`}
@@ -208,6 +211,7 @@ export function StandingsTab({
             favourites={favourites}
             badut={badut}
             mode={tableMode}
+            limit={tableMode === "pts" ? lastN : 0}
           />
         </>
       )}
