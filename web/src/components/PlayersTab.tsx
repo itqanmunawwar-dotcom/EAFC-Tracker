@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { BadutInfo, Match, Outcome, Player } from "../types";
 import { buildTeamKeys, counts, isoLocal, outcome, shortDay } from "../lib/stats";
+import { lencana } from "../lib/extras";
 import { getPlayerPhoto } from "../lib/photos";
 import { PlayerCard, type CardTier, type PlayerCardStats } from "./PlayerCard";
 import { PhotoCropModal } from "./PhotoCropModal";
@@ -54,6 +55,7 @@ export function PlayersTab({
   }, [editing]);
 
   const club = useMemo(() => buildTeamKeys(all), [all]);
+  const badges = useMemo(() => lencana(all), [all]);
 
   const { rec, rows, getTier } = useMemo(() => {
     const recMap: Record<
@@ -345,6 +347,19 @@ export function PlayersTab({
                       <small className="fav">
                         ❤️ {fav.team} · {fav.p} game{fav.p === 1 ? "" : "s"}
                       </small>
+                    )}
+                    {(badges[p.name] || []).length > 0 && (
+                      <div className="lencana" aria-label="Lencana">
+                        {badges[p.name].map((bg) => (
+                          <span
+                            key={bg.label}
+                            className={`lchip${bg.shame ? " shame" : ""}`}
+                            title={bg.why}
+                          >
+                            {bg.icon} {bg.label}
+                          </span>
+                        ))}
+                      </div>
                     )}
                     {s && (
                       <div className="teams">

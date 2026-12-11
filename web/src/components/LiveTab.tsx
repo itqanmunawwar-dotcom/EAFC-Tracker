@@ -1,4 +1,5 @@
-import type { BadutInfo, LiveRow, Match } from "../types";
+import { useMemo, useState } from "react";
+import type { BadutInfo, LiveRow, Match, MovementInfo, Tournament } from "../types";
 import {
   FT_SHOW_S,
   STALE_S,
@@ -9,12 +10,16 @@ import {
   getMoveDelta,
   getMovement,
   outcome,
+  buildTable,
   timeLabel,
 } from "../lib/stats";
 import type { RoomConfig } from "../lib/signaling";
+import { tournamentView } from "../lib/tournament";
 import { Avatar } from "./Avatar";
+import { TvMode } from "./TvMode";
 import { GoalTimeline } from "./GoalTimeline";
 import { ScreenSharePanel } from "./ScreenSharePanel";
+import { LOSS_RUN, formLines, pastForm, topLine, topPill, type Part } from "../lib/livecopy";
 
 interface LiveTabProps {
   live: LiveRow | null;
@@ -22,6 +27,7 @@ interface LiveTabProps {
   all: Match[];
   badut: BadutInfo;
   share: RoomConfig;
+  tournaments: Tournament[];
 }
 
 export function LiveTab({ share, ...rest }: LiveTabProps) {
@@ -33,7 +39,14 @@ export function LiveTab({ share, ...rest }: LiveTabProps) {
   );
 }
 
-function LiveMatch({ live, liveErr, all, badut }: Omit<LiveTabProps, "share">) {
+function LiveMatch({ live, liveErr, all, badut, tournaments }: Omit<LiveTabProps, "share">) {
+  const [tvOn, setTvOn] = useState(false);
+  const running = tournaments.find((t) => !t.ended_at) || null;
+  const liveM = useMemo(() => getLiveMatch(live, all), [live, all]);
+  const view = useMemo(
+    () => (running ? tournamentView(running, all, liveM) : null),
+    [running, all, liveM]
+  );
   if (!live && liveErr) {
     return (
       <div className="error" style={{ marginTop: 18 }}>
@@ -57,20 +70,57 @@ function LiveMatch({ live, liveErr, all, badut }: Omit<LiveTabProps, "share">) {
   }
 
   const age = ago(L.updated_at);
+  const tv = tvOn ? <TvMode live={L} onClose={() => setTvOn(false)} /> : null;
   const stale = L.status === "playing" && age >= STALE_S;
   const min = Math.floor(L.minute || 0);
   const clock = L.went_to_pens ? "Penalties" : min > 90 ? `ET ${min}'` : `${min}'`;
 
-  const lm = getLiveMatch(L, all);
+  const lm = liveM;
   const ended = !lm && all.find((m) => m.id === L.match_id);
-  const mv = lm || ended ? getMovement(lm ? all : all.filter(counts), lm) : null;
-  const hasRank = Boolean(mv && mv.before && (lm || mv.ref?.id === L.match_id));
+
+  // A match of the running league (league fixture or playoff leg): badge it, and
+  // rank from that league's table instead of the all-time one.
+  const season = (() => {
+    if (!view) return null;
+    const id = L.match_id;
+    const fx = view.fixtures.find((f) => f.match?.id === id);
+    if (fx) {
+      return { stage: `League · Round ${fx.round}`, league: true };
+    }
+    if (!view.playoffs) return null;
+    for (const x of [view.playoffs.sf1, view.playoffs.sf2, view.playoffs.final]) {
+      const n = x.live?.id === id ? x.legs.length + 1 : x.legs.findIndex((m) => m.id === id) + 1;
+      if (n > 0) return { stage: `${x.label} · ${n <= 2 ? `leg ${n}` : "decider"}`, league: false };
+    }
+    return null;
+  })();
+
+  let mv: MovementInfo | null = null;
+  if (season && view) {
+    if (season.league) {
+      // league table with the live score; arrows against the table before this match
+      const done = view.matches.filter((m) => m.id !== L.match_id);
+      mv = lm
+        ? getMovement(done, view.liveLeague || lm, "pts", 0, view.players)   // league spelling
+        : getMovement(view.matches, null, "pts", 0, view.players);
+    } else {
+      // playoffs: the final league position (the seed), no arrows
+      const st = buildTable(view.matches, "pts", 0, view.players);
+      mv = { st, before: st.map((s) => s.name), ref: null, why: "" };
+    }
+  } else if (lm || ended) {
+    // ranks and arrows from the all-time points-per-game table
+    mv = getMovement(lm ? all : all.filter(counts), lm, "ppg");
+  }
+  const hasRank = Boolean(
+    mv && mv.before && (season?.league === false || lm || mv.ref?.id === L.match_id)
+  );
 
   const renderRank = (name: string | null) => {
     if (!hasRank || !mv || !name) return null;
-    const i = mv.st.findIndex((s) => s.name === name);
+    const i = mv.st.findIndex((s) => s.name.toLowerCase() === name.toLowerCase());
     if (i < 0) return null;
-    const delta = getMoveDelta(name, i, mv);
+    const delta = getMoveDelta(mv.st[i].name, i, mv);
     return (
       <span className="lrank">
         #{i + 1}
@@ -87,8 +137,24 @@ function LiveMatch({ live, liveErr, all, badut }: Omit<LiveTabProps, "share">) {
     hasRank && mv
       ? mv.st
           .map((s, i) => ({ n: s.name, i, delta: getMoveDelta(s.name, i, mv) }))
-          .filter((o) => o.delta && ![L.home_player, L.away_player].includes(o.n))
+          .filter((o) => o.delta && ![L.home_player, L.away_player].some((p) => p?.toLowerCase() === o.n.toLowerCase()))
       : [];
+
+  const pastFormOf = (name: string | null) => pastForm(all, name, L.match_id);
+  const lossStreak = (name: string | null) => {
+    const f = pastFormOf(name);
+    const i = f.findIndex((r) => r !== "L");
+    return i < 0 ? f.length : i;
+  };
+  const BAD_STREAK = LOSS_RUN;    // lost this many in a row before this match = bad form
+  const playing = L.status === "playing";
+  const showCaps = playing && !stale;
+  const pill = showCaps ? topPill(L, min) : null;
+  const line = showCaps
+    ? topLine(formLines(L, all, badut.names, lm && mv?.before ? mv.before : null, lm && mv ? mv.st.map((x) => x.name) : null))
+    : null;
+  const show = (parts: Part[]) =>
+    parts.map((p, i) => (typeof p === "string" ? <span key={i}>{p}</span> : <b key={i}>{p.b}</b>));
 
   const renderSide = (
     name: string | null,
@@ -103,6 +169,33 @@ function LiveMatch({ live, liveErr, all, badut }: Omit<LiveTabProps, "share">) {
         <b>{name || "not picked yet"}</b>
         <small>{sub}</small>
         {renderRank(name)}
+        {name && (() => {
+          const prev = pastFormOf(name).slice(0, playing ? 4 : 5).reverse();   // oldest -> newest
+          const side = name === L.home_player ? "home" : "away";
+          const nowRes = outcome(L, side);
+          const k = lossStreak(name);
+          if (!prev.length && !playing) return null;
+          return (
+            <span
+              className={`form lform${k >= BAD_STREAK ? " slump" : ""}`}
+              title={k >= BAD_STREAK ? `Lost the last ${k} before this match` : "Last results, this match last"}
+            >
+              {prev.map((r, i) => (
+                <i key={i} className={r}>
+                  {r}
+                </i>
+              ))}
+              {playing && (
+                <i
+                  className={`${nowRes} flive`}
+                  title={`This match: ${{ W: "winning", D: "level", L: "losing" }[nowRes]} as it stands, not decided yet`}
+                >
+                  {nowRes}
+                </i>
+              )}
+            </span>
+          );
+        })()}
       </div>
     );
   };
@@ -131,7 +224,18 @@ function LiveMatch({ live, liveErr, all, badut }: Omit<LiveTabProps, "share">) {
 
   return (
     <>
+      {tv}
       <div className="livecard">
+        <button
+          type="button"
+          className="btn ghost sm tv-open"
+          onClick={() => {
+            setTvOn(true);
+            document.documentElement.requestFullscreen?.().catch(() => {});
+          }}
+        >
+          📺 TV mode
+        </button>
         {L.status === "ended" ? (
           <span className="lstatus ft">Full time</span>
         ) : stale ? (
@@ -143,6 +247,16 @@ function LiveMatch({ live, liveErr, all, badut }: Omit<LiveTabProps, "share">) {
             <i className="pulse" />
             Live · {clock}
           </span>
+        )}
+        {season && running && (
+          <div className="lseason" title={`${running.name} league match: ranks are the ${running.name} table`}>
+            🏆 <b>{running.name}</b> · {season.stage}
+          </div>
+        )}
+        {pill && (
+          <p className={`lnail${pill.cls ? ` ${pill.cls}` : ""}`} data-cap={pill.key}>
+            {show(pill.parts)}
+          </p>
         )}
 
         <div className="lrow">
@@ -158,9 +272,15 @@ function LiveMatch({ live, liveErr, all, badut }: Omit<LiveTabProps, "share">) {
           {renderSide(L.away_player, L.away_code, L.away_team, outcome(L, "away") === "W")}
         </div>
 
+        {line && (
+          <div className="lslump-q">
+            <p data-cap={line.key}>{show(line.parts)}</p>
+          </div>
+        )}
+
         {others.length > 0 && (
           <div className="lothers">
-            <span>Also moves:</span>{" "}
+            <span>{season ? `Also moves in ${running?.name}:` : "Also moves:"}</span>{" "}
             {others.map((o, idx) => (
               <span key={o.n}>
                 {idx > 0 && " · "}

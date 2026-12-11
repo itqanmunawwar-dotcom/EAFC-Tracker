@@ -1,22 +1,24 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { FilterKind, FilterState, LiveRow, Match, Player, TabId } from "./types";
-import { fetchLiveRow, fetchMatches, fetchPlayers, getConfig, rpc, uploadPlayerPhoto } from "./lib/api";
+import type { FilterKind, FilterState, LiveRow, Match, Player, TabId, Tournament } from "./types";
+import {
+  fetchLiveRow,
+  fetchMatches,
+  fetchPlayers,
+  fetchTournaments,
+  getConfig,
+  rpc,
+  uploadPlayerPhoto,
+} from "./lib/api";
 import { setPlayerPhoto, syncPlayerPhotos } from "./lib/photos";
 import {
   STALE_S,
-  addDays,
   ago,
-  dayLabel,
   findBadut,
   getFavourites,
   getLiveMatch,
-  getRange,
-  inRange,
   isLiveNow,
-  monthLabel,
   team,
   timeLabel,
-  todaySession,
 } from "./lib/stats";
 import { AwardsTab } from "./components/AwardsTab";
 import { DeleteTab } from "./components/DeleteTab";
@@ -24,10 +26,12 @@ import { GoalCheer } from "./components/GoalCheer";
 import { LiveTab } from "./components/LiveTab";
 import { PinLock } from "./components/PinLock";
 import { PlayersTab } from "./components/PlayersTab";
+import { RivalTab } from "./components/RivalTab";
 import { StandingsTab } from "./components/StandingsTab";
 
-const TABS: TabId[] = ["live", "standings", "awards", "players", "delete"];
+const TABS: TabId[] = ["live", "standings", "awards", "rival", "players", "delete"];
 const REFRESH_MS = 60_000;
+const ALL_TIME = { from: null, to: null, label: "All time" };   // no period filter any more
 const LIVE_POLL_MS = 5_000;
 
 function readHashState(): { tab: TabId; filter: FilterState } {
@@ -77,6 +81,7 @@ export function App() {
   const [filter, setFilter] = useState<FilterState>(initial.filter);
   const [all, setAll] = useState<Match[]>([]);
   const [players, setPlayers] = useState<Player[] | null>(null);
+  const [tournaments, setTournaments] = useState<Tournament[]>([]);
   const [live, setLive] = useState<LiveRow | null>(null);
   const [liveErr, setLiveErr] = useState("");
   const [status, setStatus] = useState("Loading…");
@@ -86,6 +91,8 @@ export function App() {
     () => localStorage.getItem("fifa-pin") || sessionStorage.getItem("fifa-pin") || ""
   );
   const [editing, setEditing] = useState(false);
+  const pinRef = useRef(pin);                  // the PIN right after unlocking, before a re-render
+  pinRef.current = pin;
   const [lockAsked, setLockAsked] = useState(false);
   const [cheer, setCheer] = useState<{ key: string; who: string } | null>(null);
 
@@ -93,6 +100,11 @@ export function App() {
   const prevLiveRef = useRef<LiveRow | null>(null);
   const cheeredRef = useRef("");
   const cheerTimerRef = useRef<number | null>(null);
+  // Goal alert next to the title, for a goal while you're on another tab
+  const [headGoal, setHeadGoal] = useState<
+    { key: string; home: string; away: string; hg: number; ag: number; side: string } | null
+  >(null);
+  const headGoalTimerRef = useRef<number | null>(null);
   const tabRef = useRef(tab);
   tabRef.current = tab;
 
@@ -107,11 +119,13 @@ export function App() {
       return;
     }
     const playersPromise = fetchPlayers(cfg.api, cfg.key);
+    const tournamentsPromise = fetchTournaments(cfg.api, cfg.key);
     try {
       const matches = await fetchMatches(cfg.api, cfg.key);
       const pl = await playersPromise;
       setAll(matches);
       setPlayers(pl);
+      setTournaments(await tournamentsPromise);
       syncPlayerPhotos(pl);
       setLoadErr("");
       setStatus(`Updated ${timeLabel(new Date().toISOString())}`);
@@ -131,7 +145,6 @@ export function App() {
       setLiveErr("");
 
       if (
-        tabRef.current === "live" &&
         before &&
         row?.status === "playing" &&
         before.match_id === row.match_id &&
@@ -144,9 +157,22 @@ export function App() {
           cheeredRef.current = key;
           const side = h && a ? "" : h ? "home" : "away";
           const who = side ? row[`${side}_player`] || team(row, side) : "";
-          setCheer({ key, who });
-          if (cheerTimerRef.current) window.clearTimeout(cheerTimerRef.current);
-          cheerTimerRef.current = window.setTimeout(() => setCheer(null), 4000);
+          if (tabRef.current === "live") {
+            setCheer({ key, who });
+            if (cheerTimerRef.current) window.clearTimeout(cheerTimerRef.current);
+            cheerTimerRef.current = window.setTimeout(() => setCheer(null), 4000);
+          } else {
+            setHeadGoal({
+              key,
+              home: row.home_player || team(row, "home"),
+              away: row.away_player || team(row, "away"),
+              hg: row.home_goals,
+              ag: row.away_goals,
+              side,
+            });
+            if (headGoalTimerRef.current) window.clearTimeout(headGoalTimerRef.current);
+            headGoalTimerRef.current = window.setTimeout(() => setHeadGoal(null), 8000);
+          }
         }
       }
 
@@ -188,7 +214,7 @@ export function App() {
       if (!document.hidden) load();
     }, REFRESH_MS);
     const liveId = window.setInterval(() => {
-      if (!document.hidden && ["live", "standings"].includes(tabRef.current)) pollLive();
+      if (!document.hidden) pollLive();          // every tab: goal alerts show by the title
     }, LIVE_POLL_MS);
     const onVis = () => {
       if (!document.hidden) load();
@@ -212,16 +238,16 @@ export function App() {
   const liveMatch = useMemo(() => getLiveMatch(live, all), [live, all]);
   const badut = useMemo(() => findBadut(all), [all]);
   const favourites = useMemo(() => getFavourites(all), [all]);
-  const range = useMemo(() => getRange(filter, all, liveMatch), [filter, all, liveMatch]);
-  const periodMatches = useMemo(() => all.filter((m) => inRange(m, range)), [all, range]);
 
-  const days = useMemo(() => [...new Set(all.map((m) => m.session_date))], [all]);
-  const months = useMemo(
+  const roster = useMemo(
     () =>
-      [...new Set([todaySession().slice(0, 7), ...days.map((d) => d.slice(0, 7))])]
-        .sort()
-        .reverse(),
-    [days]
+      (players?.length
+        ? players.map((p) => p.name)
+        : [...new Set(all.flatMap((m) => [m.home_player, m.away_player]))].filter(
+            (n): n is string => Boolean(n)
+          )
+      ).sort((a, b) => a.localeCompare(b)),
+    [players, all]
   );
 
   function selectTab(next: TabId) {
@@ -233,24 +259,11 @@ export function App() {
     if (next === "delete" && !editing) tryRemembered();
   }
 
-  function updateFilter(patch: Partial<FilterState>) {
-    setFilter((prev) => {
-      const next = { ...prev, ...patch };
-      if (patch.kind === "day" && !next.day) next.day = days[0] || "";
-      if (patch.kind === "month" && !next.month) next.month = months[0] || "";
-      if (patch.kind === "range" && !next.from && !next.to) {
-        next.from = addDays(todaySession(), -6);
-        next.to = todaySession();
-      }
-      writeHashState(tab, next);
-      return next;
-    });
-  }
-
   async function handleUnlock(v: string, remember: boolean) {
     const ok = await rpc<boolean>(cfg.api, cfg.key, "check_pin", { pin: v });
     if (!ok) throw new Error("Wrong PIN.");
     setPin(v);
+    pinRef.current = v;
     localStorage.removeItem("fifa-pin");
     sessionStorage.removeItem("fifa-pin");
     (remember ? localStorage : sessionStorage).setItem("fifa-pin", v);
@@ -273,6 +286,26 @@ export function App() {
           <h1 id="title">
             {titleFirst}
             {titleRest ? <> <span>{titleRest}</span></> : null}
+            {headGoal && tab !== "live" && (
+              <button
+                key={headGoal.key}
+                type="button"
+                className="headgoal"
+                title="Open the Live tab"
+                onClick={() => {
+                  setHeadGoal(null);
+                  selectTab("live");
+                }}
+              >
+                <span className="hg-ball" aria-hidden="true">⚽</span>
+                <b>GOAL!</b>
+                <span className="hg-text">
+                  <span className={headGoal.side === "home" ? "hg-who" : ""}>{headGoal.home}</span>{" "}
+                  {headGoal.hg}–{headGoal.ag}{" "}
+                  <span className={headGoal.side === "away" ? "hg-who" : ""}>{headGoal.away}</span>
+                </span>
+              </button>
+            )}
           </h1>
           <div className="sub" id="status">
             {status}
@@ -304,6 +337,13 @@ export function App() {
           </button>
           <button
             role="tab"
+            aria-selected={tab === "rival"}
+            onClick={() => selectTab("rival")}
+          >
+            🥊 Musuh
+          </button>
+          <button
+            role="tab"
             aria-selected={tab === "players"}
             onClick={() => selectTab("players")}
           >
@@ -318,88 +358,6 @@ export function App() {
           </button>
         </nav>
 
-        {(tab === "standings" || tab === "awards") && (
-          <form
-            className="filter"
-            onSubmit={(e) => e.preventDefault()}
-            aria-label="Filter matches"
-          >
-            <label className="field">
-              <span>Period</span>
-              <select
-                value={filter.kind}
-                onChange={(e) => updateFilter({ kind: e.target.value as FilterKind })}
-              >
-                <option value="session">Last session</option>
-                <option value="day">A session day…</option>
-                <option value="week">This week</option>
-                <option value="lastweek">Last week</option>
-                <option value="7d">Last 7 days</option>
-                <option value="month">A month…</option>
-                <option value="30d">Last 30 days</option>
-                <option value="range">Custom dates…</option>
-                <option value="all">All time</option>
-              </select>
-            </label>
-
-            {filter.kind === "day" && (
-              <label className="field">
-                <span>Day</span>
-                <select
-                  value={filter.day}
-                  onChange={(e) => updateFilter({ day: e.target.value })}
-                >
-                  {days.length ? (
-                    days.map((d) => (
-                      <option key={d} value={d}>
-                        {dayLabel(d)} · {all.filter((m) => m.session_date === d).length}
-                      </option>
-                    ))
-                  ) : (
-                    <option value="">No sessions yet</option>
-                  )}
-                </select>
-              </label>
-            )}
-
-            {filter.kind === "month" && (
-              <label className="field">
-                <span>Month</span>
-                <select
-                  value={filter.month}
-                  onChange={(e) => updateFilter({ month: e.target.value })}
-                >
-                  {months.map((m) => (
-                    <option key={m} value={m}>
-                      {monthLabel(m)}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
-
-            {filter.kind === "range" && (
-              <>
-                <label className="field">
-                  <span>From</span>
-                  <input
-                    type="date"
-                    value={filter.from}
-                    onChange={(e) => updateFilter({ from: e.target.value })}
-                  />
-                </label>
-                <label className="field">
-                  <span>To</span>
-                  <input
-                    type="date"
-                    value={filter.to}
-                    onChange={(e) => updateFilter({ to: e.target.value })}
-                  />
-                </label>
-              </>
-            )}
-          </form>
-        )}
 
         {loadErr === "missing-config" ? (
           <div className="error" style={{ marginTop: 16 }}>
@@ -413,19 +371,24 @@ export function App() {
         ) : (
           <>
             {tab === "live" && (
-              <LiveTab live={live} liveErr={liveErr} all={all} badut={badut} share={shareConfig} />
+              <LiveTab live={live} liveErr={liveErr} all={all} badut={badut} share={shareConfig} tournaments={tournaments} />
             )}
 
             {tab === "standings" && (
               <StandingsTab
                 all={all}
-                periodMatches={periodMatches}
-                range={range}
+                periodMatches={all}
+                range={ALL_TIME}
                 liveMatch={liveMatch}
                 favourites={favourites}
                 badut={badut}
+                title={cfg.title}
                 editing={editing}
-                onRequestEdit={() => setLockAsked(true)}
+                onRequestEdit={() => {
+                  tryRemembered().then((ok) => {
+                    if (!ok) setLockAsked(true);
+                  });
+                }}
                 onStopEdit={() => {
                   setEditing(false);
                   setLockAsked(false);
@@ -450,15 +413,42 @@ export function App() {
                   if (!ok) throw new Error("That match isn't there any more.");
                   await load();
                 }}
+                tournaments={tournaments}
+                roster={roster}
+                unlock={async (p) => {
+                  if (!p) return tryRemembered();
+                  await handleUnlock(p, true);
+                  return true;
+                }}
+                onStartTournament={async (name, names, legs) => {
+                  await rpc(cfg.api, cfg.key, "start_tournament", {
+                    pin: pinRef.current,
+                    tname: name,
+                    player_names: names,
+                    legs,
+                  });
+                  await load();
+                }}
+                onEndTournament={async (id) => {
+                  await rpc(cfg.api, cfg.key, "end_tournament", { pin: pinRef.current, tournament_id: id });
+                  await load();
+                }}
+                onDeleteTournament={async (id) => {
+                  await rpc(cfg.api, cfg.key, "delete_tournament", { pin: pinRef.current, tournament_id: id });
+                  await load();
+                }}
               />
             )}
+
+            {tab === "rival" && <RivalTab all={all} badut={badut} />}
 
             {tab === "awards" && (
               <AwardsTab
                 all={all}
-                periodMatches={periodMatches}
-                range={range}
+                periodMatches={all}
+                range={ALL_TIME}
                 badut={badut}
+                tournaments={tournaments}
               />
             )}
 

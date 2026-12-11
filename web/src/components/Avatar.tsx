@@ -38,7 +38,7 @@ export function Avatar({ name, size = "", isBadut = false }: AvatarProps) {
     return (
       <span className={`avw ${size}`.trim()}>
         {av}
-        <span className="clown" role="img" aria-label="Badut" title="Badut malam ni">
+        <span className="clown" role="img" aria-label="Badut" title="Badut: form paling teruk 5 game terakhir">
           🤡
         </span>
       </span>

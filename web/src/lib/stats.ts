@@ -193,8 +193,27 @@ export const inRange = (m: Match, r: { from: string | null; to: string | null })
 
 export type StandingsMode = "pts" | "ppg";
 
-export function buildTable(matches: Match[], mode: StandingsMode = "pts"): TableRow[] {
+/** limit: count only each player's last `limit` games (0 = every game). matches: newest first.
+ *  roster: players listed even before their first game (round robin). */
+export function buildTable(
+  matches: Match[],
+  mode: StandingsMode = "pts",
+  limit = 0,
+  roster: string[] = []
+): TableRow[] {
   const t: Record<string, TableRow> = {};
+  let keep: Set<string> | null = null;               // "matchId:side" inside the player's window
+  if (limit > 0) {
+    keep = new Set();
+    const seen: Record<string, number> = {};
+    for (const m of matches) {
+      if (!counts(m)) continue;
+      for (const side of ["home", "away"] as const) {
+        const me = m[`${side}_player`]!;
+        if ((seen[me] = (seen[me] || 0) + 1) <= limit) keep.add(`${m.id}:${side}`);
+      }
+    }
+  }
   const row = (p: string): TableRow =>
     (t[p] ??= {
       name: p,
@@ -211,6 +230,7 @@ export function buildTable(matches: Match[], mode: StandingsMode = "pts"): Table
       fav: "",
     });
 
+  for (const p of roster) row(p);
   for (const m of [...matches].reverse()) {
     if (!counts(m)) continue;
     const sides: [string, number, number, "home" | "away"][] = [
@@ -218,6 +238,7 @@ export function buildTable(matches: Match[], mode: StandingsMode = "pts"): Table
       [m.away_player!, m.away_goals, m.home_goals, "away"],
     ];
     for (const [me, gf, ga, side] of sides) {
+      if (keep && !keep.has(`${m.id}:${side}`)) continue;
       const s = row(me);
       const res = outcome(m, side);
       s.p++;
@@ -252,12 +273,16 @@ export function buildTable(matches: Match[], mode: StandingsMode = "pts"): Table
 export function getMovement(
   ms: Match[],
   lm: Match | null,
-  mode: StandingsMode = "pts"
+  mode: StandingsMode = "pts",
+  limit = 0,
+  roster: string[] = []
 ): MovementInfo {
   const ref = lm || ms.find(counts) || null;
-  const st = buildTable(lm ? [lm, ...ms] : ms, mode);
+  const st = buildTable(lm ? [lm, ...ms] : ms, mode, limit, roster);
   if (!ref) return { st, before: null, ref: null, why: "" };
-  const before = buildTable(lm ? ms : ms.filter((m) => m !== ref), mode).map((s) => s.name);
+  const before = buildTable(lm ? ms : ms.filter((m) => m !== ref), mode, limit, roster).map(
+    (s) => s.name
+  );
   return {
     st,
     before,
@@ -345,19 +370,34 @@ export function getFavourites(all: Match[]): Record<string, { team: string; p: n
   );
 }
 
+export const BADUT_GAMES = 5;      // form window: each player's last N games
+const BADUT_ACTIVE_DAYS = 14;      // only players seen within this many days of the latest session
+
+/** The Badut: worst form over each player's last 5 games (fewest points, then worst goal
+ *  difference over those games). Only players with 5+ games who played recently count, so
+ *  someone who stopped coming doesn't keep the title. Level at the bottom = joint Badut;
+ *  everyone level = nobody. */
 export function findBadut(all: Match[]): BadutInfo {
-  const days = [...new Set(all.map((m) => m.session_date))].sort().reverse();
-  for (const day of days) {
-    const ms = all.filter((m) => m.session_date === day && counts(m));
-    if (ms.length < 3) continue;
-    const st = buildTable(ms).filter((s) => s.p >= 2);
-    if (st.length < 2) continue;
-    const cmp = (a: TableRow, b: TableRow) => a.pts / a.p - b.pts / b.p || a.gd / a.p - b.gd / b.p;
-    st.sort(cmp);
-    const names = st.filter((s) => cmp(s, st[0]) === 0).map((s) => s.name);
-    return { names: names.length === st.length ? [] : names, day };
-  }
-  return { names: [], day: "" };
+  const ms = all.filter((m) => counts(m) && !m.live);       // newest first
+  const latest = ms[0]?.session_date;
+  if (!latest) return { names: [], day: "", form: {} };
+  const since = new Date(latest + "T00:00:00Z");
+  since.setUTCDate(since.getUTCDate() - BADUT_ACTIVE_DAYS);
+  const cutoff = since.toISOString().slice(0, 10);
+  const active = new Set(
+    ms.filter((m) => m.session_date >= cutoff).flatMap((m) => [m.home_player!, m.away_player!])
+  );
+  const st = buildTable(ms, "pts", BADUT_GAMES).filter((s) => s.p >= BADUT_GAMES && active.has(s.name));
+  if (st.length < 2) return { names: [], day: latest, form: {} };
+  const cmp = (a: TableRow, b: TableRow) => a.pts - b.pts || a.gd - b.gd;
+  st.sort(cmp);
+  const worst = st.filter((s) => cmp(s, st[0]) === 0);
+  if (worst.length === st.length) return { names: [], day: latest, form: {} };
+  return {
+    names: worst.map((s) => s.name),
+    day: latest,
+    form: Object.fromEntries(worst.map((s) => [s.name, s.form])),
+  };
 }
 
 function leads(m: Match) {

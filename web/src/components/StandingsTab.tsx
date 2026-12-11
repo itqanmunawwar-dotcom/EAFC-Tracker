@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import type { BadutInfo, DateRange, Match } from "../types";
+import type { BadutInfo, DateRange, Match, Tournament } from "../types";
 import {
   buildTable,
   counts,
@@ -14,8 +14,13 @@ import {
   timeLabel,
   type StandingsMode,
 } from "../lib/stats";
+import { GamesPicker } from "./GamesPicker";
 import { GoalTimeline } from "./GoalTimeline";
+import { RecapButton } from "./RecapButton";
 import { StandingsTable } from "./StandingsTable";
+import { TournamentPanel } from "./TournamentPanel";
+import { tournamentView } from "../lib/tournament";
+import { Avatar } from "./Avatar";
 
 interface StandingsTabProps {
   all: Match[];
@@ -24,6 +29,7 @@ interface StandingsTabProps {
   liveMatch: Match | null;
   favourites: Record<string, { team: string; p: number }>;
   badut: BadutInfo;
+  title: string;
   editing: boolean;
   onRequestEdit: () => void;
   onStopEdit: () => void;
@@ -35,7 +41,16 @@ interface StandingsTabProps {
     ap: number | null
   ) => Promise<void>;
   onDeleteMatch: (matchId: string) => Promise<void>;
+  tournaments: Tournament[];
+  roster: string[];
+  onStartTournament: (name: string, players: string[], legs: 1 | 2) => Promise<void>;
+  onEndTournament: (id: number) => Promise<void>;
+  onDeleteTournament: (id: number) => Promise<void>;
+  unlock: (pin?: string) => Promise<boolean>;
 }
+
+type TableMode = StandingsMode | "rr";
+const MODE_KEY = "fifa-table-mode";
 
 export function StandingsTab({
   all,
@@ -44,14 +59,29 @@ export function StandingsTab({
   liveMatch,
   favourites,
   badut,
+  title,
   editing,
   onRequestEdit,
   onStopEdit,
   onEditScore,
   onDeleteMatch,
+  tournaments,
+  roster,
+  onStartTournament,
+  onEndTournament,
+  onDeleteTournament,
+  unlock,
 }: StandingsTabProps) {
   const [resPlayer, setResPlayer] = useState("");
-  const [tableMode, setTableMode] = useState<StandingsMode>("pts");
+  const [tableMode, setTableModeState] = useState<TableMode>(() => {
+    const saved = localStorage.getItem(MODE_KEY);
+    return saved === "ppg" || saved === "rr" ? saved : "pts";
+  });
+  const setTableMode = (m: TableMode) => {
+    setTableModeState(m);
+    localStorage.setItem(MODE_KEY, m);
+  };
+  const [lastN, setLastN] = useState(0);             // Cumulative: each player's last N games (0 = all)
   const [shown, setShown] = useState(5);
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
   const [fixingId, setFixingId] = useState<string | null>(null);
@@ -60,8 +90,20 @@ export function StandingsTab({
   const [delMsg, setDelMsg] = useState<{ text: string; tone?: string }>({ text: "" });
 
   const lmHere = liveMatch && inRange(liveMatch, range) ? liveMatch : null;
-  const st = useMemo(() => buildTable(periodMatches), [periodMatches]);
-  const counted = useMemo(() => periodMatches.filter(counts), [periodMatches]);
+  const rr = tableMode === "rr";
+
+  // League mode shows the running league only; ended ones live under Past leagues
+  const rrT = tournaments.find((t) => !t.ended_at) || null;
+  const rrIdle = rr && !rrT;           // no league running: only Past leagues below
+  const rrView = useMemo(
+    () => (rr && rrT ? tournamentView(rrT, all, liveMatch) : null),
+    [rr, rrT, all, liveMatch]
+  );
+  // Round Robin mode: head to head and results show the chosen tournament's matches only
+  const base = rrView ? rrView.allMatches : periodMatches;
+  const lmBase = rrView ? rrView.live : lmHere;
+  const st = useMemo(() => buildTable(base), [base]);
+  const counted = useMemo(() => base.filter(counts), [base]);
   const rec = useMemo(() => getRecords(all), [all]);
 
   const h2h = useMemo(() => {
@@ -82,26 +124,118 @@ export function StandingsTab({
     return h;
   }, [counted]);
 
-  if (!periodMatches.length && !lmHere) {
+  const emptyPeriod = !base.length && !lmBase;
+  // "Share recap" posts the latest session (the page no longer filters by period)
+  const lastDay0 = all[0]?.session_date;
+  const lastSession = lastDay0
+    ? {
+        matches: all.filter((m) => m.session_date === lastDay0),
+        range: { from: lastDay0, to: lastDay0, label: dayLabel(lastDay0) },
+      }
+    : null;
+  const rrRunning = tournaments.some((t) => !t.ended_at);
+
+  const MODES: [TableMode, string, string][] = [
+    ["pts", "Total", "Cumulative points"],
+    ["ppg", "Per game", "Points per game"],
+    ["rr", "🏆 League", "League: everyone plays everyone"],
+  ];
+  const modeButtons = (
+    <div className="modeseg" role="group" aria-label="Standings ranking mode">
+      {MODES.map(([m, label, title]) => (
+        <button
+          key={m}
+          type="button"
+          className={tableMode === m ? "on" : ""}
+          aria-pressed={tableMode === m}
+          title={title}
+          onClick={() => setTableMode(m)}
+        >
+          {label}
+          {m === "rr" && rrRunning && !rr && <span className="rr-dot" aria-label="running" />}
+        </button>
+      ))}
+    </div>
+  );
+  // "Last N games" sits quietly beside the heading, only for the Total table
+  const tableTitle = (
+    <div className="tbl-title">
+      <h2>
+        {rr ? "League" : "Table"}{" "}
+        {!rr && lmHere && <span className="livepill">LIVE</span>}
+      </h2>
+      {tableMode === "pts" && (
+        <span className="tbl-sub">
+          <GamesPicker value={lastN} onChange={setLastN} />
+        </span>
+      )}
+    </div>
+  );
+
+  const rrPanel = (
+    <TournamentPanel
+      tournaments={tournaments}
+      selected={rrT}
+      all={all}
+      liveMatch={liveMatch}
+      favourites={favourites}
+      badut={badut}
+      roster={roster}
+      editing={editing}
+      unlock={unlock}
+      onStart={onStartTournament}
+      onEnd={onEndTournament}
+      onDelete={onDeleteTournament}
+    />
+  );
+  const rrPast = (
+    <TournamentPanel
+      part="past"
+      tournaments={tournaments}
+      selected={rrT}
+      all={all}
+      liveMatch={liveMatch}
+      favourites={favourites}
+      badut={badut}
+      roster={roster}
+      editing={editing}
+      unlock={unlock}
+      onStart={onStartTournament}
+      onEnd={onEndTournament}
+      onDelete={onDeleteTournament}
+    />
+  );
+
+  if (emptyPeriod) {
     return (
       <>
-        <h2>{range.label}</h2>
-        <div className="empty">
-          {all.length ? "No matches in this period." : "No matches yet."}
+        <div className="sec-head">
+          {tableTitle}
+          {modeButtons}
         </div>
+        {rr ? (
+          <>
+            {rrPanel}
+            {rrPast}
+          </>
+        ) : (
+          <div className="empty">
+            {all.length ? "No matches in this period." : "No matches yet."}
+          </div>
+        )}
       </>
     );
   }
 
   const playersInPeriod = [
-    ...new Set(periodMatches.flatMap((m) => [m.home_player, m.away_player]).filter(Boolean)),
+    ...new Set(base.flatMap((m) => [m.home_player, m.away_player]).filter(Boolean)),
   ].sort() as string[];
   if (resPlayer && !playersInPeriod.includes(resPlayer)) playersInPeriod.push(resPlayer);
 
   const mine = (m: Match) =>
     !resPlayer || m.home_player === resPlayer || m.away_player === resPlayer;
-  const rs = periodMatches.filter(mine);
-  const lmRes = lmHere && mine(lmHere) ? lmHere : null;
+  const rs = base.filter(mine);
+  const lmRes = lmBase && mine(lmBase) ? lmBase : null;
   const visible = (lmRes ? [lmRes, ...rs] : rs).slice(0, shown + (lmRes ? 1 : 0));
 
   function toggleExpand(id: string) {
@@ -160,56 +294,79 @@ export function StandingsTab({
 
   return (
     <>
-      <h2>{range.label}</h2>
-
-      {badut.names.length > 0 && (
-        <div className="lh2h badut">
-          <b>
-            🤡 Badut {dayLabel(badut.day)}: {joint(badut.names)}
-          </b>
-          <span>Pegang gelaran sampai sesi depan. Belanja teh tarik!</span>
-        </div>
-      )}
-
-      {(st.length > 0 || lmHere) && (
-        <>
-          <div className="sec-head">
-            <h2>
-              Table {lmHere && <span className="livepill">LIVE</span>}
-            </h2>
-            <div className="res-tools" role="group" aria-label="Standings ranking mode">
-              <button
-                type="button"
-                className={`btn sm${tableMode === "pts" ? "" : " ghost"}`}
-                aria-pressed={tableMode === "pts"}
-                onClick={() => setTableMode("pts")}
-              >
-                Cumulative
-              </button>
-              <button
-                type="button"
-                className={`btn sm${tableMode === "ppg" ? "" : " ghost"}`}
-                aria-pressed={tableMode === "ppg"}
-                onClick={() => setTableMode("ppg")}
-              >
-                Points / game
-              </button>
+      {badut.names.length > 0 && (() => {
+        // one ticker item; it is repeated so the scroll loops without a gap
+        const item = (k: number) => (
+          <span className="badut-item" key={k} aria-hidden={k > 0 || undefined}>
+            <span className="badut-pics">
+              {badut.names.map((n) => (
+                <span className="badut-pic" key={n}>
+                  <Avatar name={n} size="lg" isBadut />
+                  {/* a fly circling the photo: CSS transforms only, so it stays cheap */}
+                  <span className="fly-orbit" aria-hidden="true">
+                    <span className="fly">🪰</span>
+                  </span>
+                  <span className="stink" aria-hidden="true">
+                    <i />
+                    <i />
+                    <i />
+                  </span>
+                </span>
+              ))}
+            </span>
+            <b>{joint(badut.names)}</b>
+            {badut.names.length === 1 && badut.form?.[badut.names[0]] && (
+              <span className="form badut-form" title="Last 5 games, oldest first">
+                {badut.form[badut.names[0]].map((r, i) => (
+                  <i key={i} className={r}>
+                    {r}
+                  </i>
+                ))}
+              </span>
+            )}
+            <span className="badut-say">💩 Form paling teruk dalam 5 game terakhir. Belanja teh tarik! 💩 🎪</span>
+          </span>
+        );
+        return (
+          <div className="lh2h badut">
+            <span className="badut-tag">🤡 Badut 💩</span>
+            <div className="badut-marquee">
+              <div className="badut-track">{[0, 1, 2, 3].map(item)}</div>
             </div>
           </div>
-          <StandingsTable
-            matches={periodMatches}
-            liveMatch={lmHere}
-            favourites={favourites}
-            badut={badut}
-            mode={tableMode}
-          />
+        );
+      })()}
+
+      {(st.length > 0 || lmHere || rr) && (
+        <>
+          <div className="sec-head">
+            <div className="sec-tools">
+              {tableTitle}
+              {lastSession && (
+                <RecapButton matches={lastSession.matches} range={lastSession.range} title={title} />
+              )}
+            </div>
+            {modeButtons}
+          </div>
+          {rr ? (
+            rrPanel
+          ) : (
+            <StandingsTable
+              matches={periodMatches}
+              liveMatch={lmHere}
+              favourites={favourites}
+              badut={badut}
+              mode={tableMode}
+              limit={tableMode === "pts" ? lastN : 0}
+            />
+          )}
         </>
       )}
 
-      {st.length >= 2 && (
+      {!rrIdle && st.length >= 2 && (
         <>
           <h2>
-            Head to head{" "}
+            Head to head{rrView && <span className="rr-tag"> · {rrView.t.name}</span>}{" "}
             <span style={{ textTransform: "none", letterSpacing: 0, fontWeight: 400 }}>
               · row player&apos;s W-D-L
             </span>
@@ -263,8 +420,10 @@ export function StandingsTab({
         </>
       )}
 
+      {!rrIdle && (
+        <>
       <div className="sec-head">
-        <h2>Results</h2>
+        <h2>Results{rrView && <span className="rr-tag"> · {rrView.t.name}</span>}</h2>
         <div className="res-tools">
           <select
             aria-label="Show results of"
@@ -296,7 +455,7 @@ export function StandingsTab({
         )}
 
         {visible.map((m) => {
-          const showDay = m.session_date !== lastDay && range.from !== range.to;
+          const showDay = m.session_date !== lastDay;
           if (showDay) lastDay = m.session_date;
 
           const hw = outcome(m, "home") === "W";
@@ -518,6 +677,10 @@ export function StandingsTab({
           </button>
         )}
       </div>
+        </>
+      )}
+
+      {rr && rrPast}
     </>
   );
 }

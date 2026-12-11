@@ -55,7 +55,16 @@ export interface Player {
   photo_url?: string | null;
 }
 
-export type TabId = "live" | "standings" | "awards" | "players" | "delete";
+export interface Tournament {
+  id: number;
+  name: string;
+  players: string[];
+  legs: 1 | 2;
+  started_at: string;
+  ended_at: string | null;
+}
+
+export type TabId = "live" | "standings" | "awards" | "rival" | "players" | "delete";
 
 export type FilterKind =
   | "session"
@@ -124,7 +133,8 @@ export interface BanterCard {
 
 export interface BadutInfo {
   names: string[];
-  day: string;
+  day: string;                              // latest session date
+  form?: Record<string, Outcome[]>;         // each Badut's last 5, oldest first
 }
 
 export interface FifaConfig {
