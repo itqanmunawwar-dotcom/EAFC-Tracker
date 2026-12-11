@@ -26,9 +26,10 @@ from urllib.parse import urlparse
 log = logging.getLogger("tracker")
 
 DEFAULT_ROOM = "main"
-DEFAULT_FPS = 20
-DEFAULT_WIDTH = 1280
-DEFAULT_HEIGHT = 720
+DEFAULT_FPS = 10
+DEFAULT_WIDTH = 854
+DEFAULT_HEIGHT = 480
+DEFAULT_MAX_VIEWERS = 3
 DEFAULT_ICE_SERVERS = [{"urls": "stun:stun.l.google.com:19302"}]
 HEARTBEAT_S = 25
 RETRY_COOLDOWN_S = 15
@@ -105,12 +106,22 @@ def parse_signal(raw: Any) -> dict[str, Any] | None:
 
 
 def _make_screen_track(fps: int, width: int, height: int):
-    """Create an aiortc VideoStreamTrack that captures the primary monitor via mss."""
+    """Create a low-overhead aiortc VideoStreamTrack using mss + FFmpeg swscale.
+
+    Uses BGRA -> YUV420P directly via av.VideoFrame.reformat() (SIMD C code, no
+    PIL resize or extra RGB copy) and paces frames at the configured low FPS so
+    the gaming PC's CPU stays free for EA FC 26.
+    """
+    from fractions import Fraction
+
     import av
     import mss
     import numpy as np
     from aiortc import VideoStreamTrack
-    from PIL import Image
+
+    clock_rate = 90000
+    time_base = Fraction(1, clock_rate)
+    interval = 1.0 / max(1, fps)
 
     class ScreenTrack(VideoStreamTrack):
         kind = "video"
@@ -119,23 +130,28 @@ def _make_screen_track(fps: int, width: int, height: int):
             super().__init__()
             self._sct = mss.mss()
             self._mon = self._sct.monitors[1]
-            self._interval = 1.0 / max(1, fps)
-            self._last = 0.0
+            self._start: float | None = None
+            self._next_t: float = 0.0
 
         async def recv(self):
-            pts, time_base = await self.next_timestamp()
             now = time.monotonic()
-            wait = self._interval - (now - self._last)
-            if wait > 0:
-                await asyncio.sleep(wait)
-            self._last = time.monotonic()
+            if self._start is None:
+                self._start = now
+                self._next_t = now
+            else:
+                self._next_t += interval
+                wait = self._next_t - now
+                if wait > 0:
+                    await asyncio.sleep(wait)
+                elif wait < -interval:
+                    # Fell behind (e.g. game spike): jump ahead instead of bursting frames
+                    self._next_t = time.monotonic()
 
             raw = self._sct.grab(self._mon)
-            img = Image.frombytes("RGB", raw.size, raw.bgra, "raw", "BGRX")
-            if img.size != (width, height):
-                img = img.resize((width, height), Image.BILINEAR)
-            frame = av.VideoFrame.from_ndarray(np.asarray(img), format="rgb24")
-            frame.pts = pts
+            bgra = np.frombuffer(raw.bgra, dtype=np.uint8).reshape((raw.height, raw.width, 4))
+            frame = av.VideoFrame.from_ndarray(bgra, format="bgra")
+            frame = frame.reformat(width=width, height=height, format="yuv420p")
+            frame.pts = int((time.monotonic() - self._start) * clock_rate)
             frame.time_base = time_base
             return frame
 
@@ -193,6 +209,7 @@ class _RealtimeSession:
         fps: int,
         width: int,
         height: int,
+        max_viewers: int = DEFAULT_MAX_VIEWERS,
     ) -> None:
         self.ws_url = realtime_ws_url(supabase_url, key)
         self.topic = f"realtime:screen-share:{room}"
@@ -200,6 +217,7 @@ class _RealtimeSession:
         self.fps = fps
         self.width = width
         self.height = height
+        self.max_viewers = max(1, max_viewers)
         self.peer_id = new_peer_id()
         self.started_at = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
         self._ref = 0
@@ -207,6 +225,7 @@ class _RealtimeSession:
         self._pcs: dict[str, Any] = {}
         self._pending_ice: dict[str, list[dict[str, Any]]] = {}
         self._track: Any = None
+        self._relay: Any = None
 
     def _next_ref(self) -> str:
         self._ref += 1
@@ -233,11 +252,19 @@ class _RealtimeSession:
                 await pc.close()
             except Exception:
                 pass
+        # Stop screen capture completely when nobody is watching (0% capture CPU).
+        if not self._pcs and self._track is not None:
+            self._track.stop()
+            self._track = None
+            self._relay = None
 
     async def _offer_to(self, viewer_id: str) -> None:
         from aiortc import RTCPeerConnection
         from aiortc.contrib.media import MediaRelay
 
+        if viewer_id not in self._pcs and len(self._pcs) >= self.max_viewers:
+            log.info("screen share: viewer %s skipped (max_viewers=%d reached)", viewer_id[:8], self.max_viewers)
+            return
         await self._close_viewer(viewer_id)
         if self._track is None:
             self._track = _make_screen_track(self.fps, self.width, self.height)
@@ -430,6 +457,7 @@ class ScreenStreamer:
         self.fps: int = int(ss.get("fps") or DEFAULT_FPS)
         self.width: int = int(ss.get("width") or DEFAULT_WIDTH)
         self.height: int = int(ss.get("height") or DEFAULT_HEIGHT)
+        self.max_viewers: int = int(ss.get("max_viewers") or DEFAULT_MAX_VIEWERS)
         self.ice_servers: list[dict[str, Any]] = list(ss.get("ice_servers") or DEFAULT_ICE_SERVERS)
 
         self._lock = threading.Lock()
@@ -487,7 +515,7 @@ class ScreenStreamer:
             self._loop = loop
             self._stop_flag = flag
         session = _RealtimeSession(
-            self.url, self.key, self.room, self.ice_servers, self.fps, self.width, self.height
+            self.url, self.key, self.room, self.ice_servers, self.fps, self.width, self.height, self.max_viewers
         )
         try:
             loop.run_until_complete(session.run(flag))
