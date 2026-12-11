@@ -63,26 +63,25 @@ export function GoalTimeline(props: GoalTimelineProps) {
   const tags: { cls?: string; text: string }[] = [];
   const lead = (n: number) => `${n}-goal lead`;
 
-  if (d > 0 && leadA > 0) {
+  // Only 2+ goal leads: losing a 1-goal lead is normal, not a story.
+  const BIG = 2;
+  if (d > 0 && leadA >= BIG) {
     tags.push({ cls: "comeback", text: `🔄 Comeback: ${name("home")} from ${leadA} down` });
   }
-  if (d < 0 && leadH > 0) {
+  if (d < 0 && leadH >= BIG) {
     tags.push({ cls: "comeback", text: `🔄 Comeback: ${name("away")} from ${leadH} down` });
   }
-  if (leadH > 0 && (d < 0 || (d === 0 && leadH >= 2))) {
+  if (leadH >= BIG && d <= 0) {
     tags.push({
       cls: "bottle",
       text: `🍾 Bottle job: ${name("home")} ${over ? "blew" : "has blown"} a ${lead(leadH)}`,
     });
   }
-  if (leadA > 0 && (d > 0 || (d === 0 && leadA >= 2))) {
+  if (leadA >= BIG && d >= 0) {
     tags.push({
       cls: "bottle",
       text: `🍾 Bottle job: ${name("away")} ${over ? "blew" : "has blown"} a ${lead(leadA)}`,
     });
-  }
-  if (d === 0 && (leadH === 1 || leadA === 1) && !tags.length) {
-    tags.push({ text: `😬 ${name(leadH ? "home" : "away")} let the lead slip` });
   }
 
   return (
