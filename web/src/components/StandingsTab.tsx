@@ -20,6 +20,7 @@ import { RecapButton } from "./RecapButton";
 import { StandingsTable } from "./StandingsTable";
 import { TournamentPanel } from "./TournamentPanel";
 import { tournamentView } from "../lib/tournament";
+import { Avatar } from "./Avatar";
 
 interface StandingsTabProps {
   all: Match[];
@@ -208,7 +209,6 @@ export function StandingsTab({
   if (emptyPeriod) {
     return (
       <>
-        <h2>{range.label}</h2>
         <div className="sec-head">
           {tableTitle}
           {modeButtons}
@@ -294,26 +294,58 @@ export function StandingsTab({
 
   return (
     <>
-      <div className="sec-head">
-        <h2>{range.label}</h2>
-        {lastSession && (
-          <RecapButton matches={lastSession.matches} range={lastSession.range} title={title} />
-        )}
-      </div>
-
-      {badut.names.length > 0 && (
-        <div className="lh2h badut">
-          <b>
-            🤡 Badut {dayLabel(badut.day)}: {joint(badut.names)}
-          </b>
-          <span>Pegang gelaran sampai sesi depan. Belanja teh tarik!</span>
-        </div>
-      )}
+      {badut.names.length > 0 && (() => {
+        // one ticker item; it is repeated so the scroll loops without a gap
+        const item = (k: number) => (
+          <span className="badut-item" key={k} aria-hidden={k > 0 || undefined}>
+            <span className="badut-pics">
+              {badut.names.map((n) => (
+                <span className="badut-pic" key={n}>
+                  <Avatar name={n} size="lg" isBadut />
+                  {/* a fly circling the photo: CSS transforms only, so it stays cheap */}
+                  <span className="fly-orbit" aria-hidden="true">
+                    <span className="fly">🪰</span>
+                  </span>
+                  <span className="stink" aria-hidden="true">
+                    <i />
+                    <i />
+                    <i />
+                  </span>
+                </span>
+              ))}
+            </span>
+            <b>{joint(badut.names)}</b>
+            {badut.names.length === 1 && badut.form?.[badut.names[0]] && (
+              <span className="form badut-form" title="Last 5 games, oldest first">
+                {badut.form[badut.names[0]].map((r, i) => (
+                  <i key={i} className={r}>
+                    {r}
+                  </i>
+                ))}
+              </span>
+            )}
+            <span className="badut-say">💩 Form paling teruk dalam 5 game terakhir. Belanja teh tarik! 💩 🎪</span>
+          </span>
+        );
+        return (
+          <div className="lh2h badut">
+            <span className="badut-tag">🤡 Badut 💩</span>
+            <div className="badut-marquee">
+              <div className="badut-track">{[0, 1, 2, 3].map(item)}</div>
+            </div>
+          </div>
+        );
+      })()}
 
       {(st.length > 0 || lmHere || rr) && (
         <>
           <div className="sec-head">
-            {tableTitle}
+            <div className="sec-tools">
+              {tableTitle}
+              {lastSession && (
+                <RecapButton matches={lastSession.matches} range={lastSession.range} title={title} />
+              )}
+            </div>
             {modeButtons}
           </div>
           {rr ? (

@@ -161,6 +161,9 @@
               margin-left: 6px; border-radius: 999px; background: var(--loss); color: #fff; vertical-align: 2px; }
   .lrank { display: inline-block; margin-top: 6px; font-size: 13px; font-weight: 700; padding: 2px 8px;
            border-radius: 999px; background: var(--line); font-variant-numeric: tabular-nums; }
+  .badut-form { display: inline-flex; margin-left: 8px; vertical-align: -3px; }
+  .badut-form i { width: 18px; height: 18px; font-size: 10px; line-height: 1; display: inline-flex;
+                  align-items: center; justify-content: center; }
   .lseason { margin: 10px auto 0; width: fit-content; padding: 3px 12px; border-radius: 999px; font-size: 13px;
              font-weight: 600; background: rgba(240,180,40,.16); color: #b7791f; border: 1px solid rgba(240,180,40,.45); }
   .lseason b { font-weight: 800; }
@@ -1185,3 +1188,65 @@
   .bk-final { width: auto; order: 3; }
 }
 .rr-idle { margin-top: 0; }
+
+/* Badut banner: a ticker that scrolls the name and form across, like an ad board. */
+.sec-tools { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.lh2h.badut { flex-wrap: nowrap; justify-content: flex-start; align-items: center; gap: 14px; padding: 9px 14px;
+               margin-top: 44px; }   /* room above for the photo poking out */
+.lh2h.badut .badut-tag {
+  flex: none; padding: 4px 10px; border-radius: 999px; font-size: 13px; font-weight: 800; letter-spacing: .02em;
+  color: #3b2a00; background: linear-gradient(#ffe27a, #f4b400); box-shadow: inset 0 1px 0 rgba(255,255,255,.7);
+}
+/* clip sideways only, and stretch the box up so the photo and stink above the banner aren't cut */
+.badut-marquee {
+  flex: 1; min-width: 0; overflow-x: clip; overflow-y: visible;
+  margin: -64px 0 -9px; padding: 64px 0 9px;
+  -webkit-mask: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent);
+          mask: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent);
+}
+.badut-track { display: inline-flex; width: max-content; animation: badut-scroll 30s linear infinite; }
+.badut-marquee:hover .badut-track { animation-play-state: paused; }
+.badut-item { display: inline-flex; align-items: center; gap: 10px; padding-right: 64px; white-space: nowrap; }
+.badut-item b { font-size: 15px; }
+.badut-pics { display: inline-flex; gap: 8px; }
+/* the photo hangs out of the top of the banner, tilted and wobbling */
+.badut-pic { position: relative; display: inline-block; width: 52px; height: 24px; }
+.badut-pic .avw.lg { position: absolute; left: 0; bottom: -6px; width: 52px; margin: 0;
+                     transform-origin: 50% 100%; animation: badut-wobble 1.8s ease-in-out infinite alternate; }
+.badut-pic .av.lg { width: 52px; height: 52px; margin: 0; box-shadow: 0 3px 8px rgba(0,0,0,.45); }
+.badut-pic .avw.lg .clown { font-size: 24px; right: -9px; top: -10px; }
+@keyframes badut-wobble { from { transform: rotate(-9deg); } to { transform: rotate(5deg); } }
+/* stink: three green wavy lines rising off the head, fading as they go (transform + opacity only) */
+.stink { position: absolute; left: 34%; top: -40px; translate: -50% 0; display: flex; gap: 6px; pointer-events: none; z-index: 3; }
+.stink i { width: 13px; height: 34px; opacity: 0;
+           background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 30'%3E%3Cpath d='M5 29c-4-4 4-6 0-10s4-6 0-10 3-6 0-8' fill='none' stroke='%23b6f23a' stroke-width='2.8' stroke-linecap='round'/%3E%3C/svg%3E") center / contain no-repeat;
+           filter: drop-shadow(0 0 3px rgba(150,230,60,.8));
+           animation: stink-rise 2.4s ease-out infinite; }
+.stink i:nth-child(2) { animation-delay: .8s; height: 40px; }
+.stink i:nth-child(3) { animation-delay: 1.6s; }
+@keyframes stink-rise {
+  0% { opacity: 0; transform: translateY(14px) scaleY(.6) rotate(0deg); }
+  20% { opacity: 1; }
+  70% { opacity: .75; transform: translateY(-10px) scaleY(1) rotate(-8deg); }
+  100% { opacity: 0; transform: translateY(-22px) scaleY(1.1) rotate(8deg); }
+}
+.lh2h.badut .badut-say { color: var(--muted); }
+.badut-item .badut-form { margin-left: 0; vertical-align: 0; gap: 3px; }
+/* 4 identical copies: sliding by half (2 copies) ends where it started, so the loop is seamless */
+@keyframes badut-scroll { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+/* One fly circling the photo: the orbit spins, the fly sits out on its edge, swinging in and
+   out and buzzing. Transforms only, so it stays cheap. */
+.fly-orbit { position: absolute; left: 26px; bottom: 20px; width: 0; height: 0; z-index: 4; pointer-events: none;
+             animation: fly-orbit 2.8s linear infinite; will-change: transform; }
+.fly { position: absolute; left: 0; top: 0; margin: -9px 0 0 -9px; font-size: 17px; line-height: 1;
+       filter: drop-shadow(0 0 1.5px rgba(255,255,255,.9)) drop-shadow(0 1px 2px rgba(0,0,0,.5));
+       animation: fly-out 1.3s ease-in-out infinite alternate, fly-buzz .16s linear infinite alternate; }
+@keyframes fly-orbit { to { transform: rotate(360deg); } }
+@keyframes fly-out { from { translate: 26px 0; } to { translate: 40px -4px; } }
+@keyframes fly-buzz { from { rotate: -16deg; } to { rotate: 12deg; } }
+@media (prefers-reduced-motion: reduce) {
+  .badut-track { animation: none; }
+  .fly-orbit { display: none; }
+  .stink i { animation: none; opacity: .7; }
+  .badut-pic .avw.lg { animation: none; transform: rotate(-6deg); }
+}

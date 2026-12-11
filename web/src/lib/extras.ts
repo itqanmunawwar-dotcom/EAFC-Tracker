@@ -11,7 +11,7 @@ export function quitter(m: Match): string | null {
   return m.home_goals < m.away_goals ? m.home_player : m.away_player;
 }
 
-/** The session's clown(s), the same rule as the Badut: fewest points per game, then goal
+/** The session's clown(s) (recap and awards; the 🤡 Badut itself is last-5 form): fewest points per game, then goal
  *  difference per game, among players with 2+ games. [] = everyone level, null = too few matches. */
 export function clowns(matches: Match[]): string[] | null {
   const ms = played(matches);

@@ -133,7 +133,8 @@ export interface BanterCard {
 
 export interface BadutInfo {
   names: string[];
-  day: string;
+  day: string;                              // latest session date
+  form?: Record<string, Outcome[]>;         // each Badut's last 5, oldest first
 }
 
 export interface FifaConfig {

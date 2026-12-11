@@ -83,7 +83,7 @@ export function PlayerCard({
             <span className="fc-ovr">{r.ovr}</span>
             <span className="fc-pos">FC</span>
             {isBadut && (
-              <span className="fc-badut" title="Badut malam ni" role="img" aria-label="Badut">
+              <span className="fc-badut" title="Badut: form paling teruk 5 game terakhir" role="img" aria-label="Badut">
                 🤡
               </span>
             )}

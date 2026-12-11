@@ -370,19 +370,34 @@ export function getFavourites(all: Match[]): Record<string, { team: string; p: n
   );
 }
 
+export const BADUT_GAMES = 5;      // form window: each player's last N games
+const BADUT_ACTIVE_DAYS = 14;      // only players seen within this many days of the latest session
+
+/** The Badut: worst form over each player's last 5 games (fewest points, then worst goal
+ *  difference over those games). Only players with 5+ games who played recently count, so
+ *  someone who stopped coming doesn't keep the title. Level at the bottom = joint Badut;
+ *  everyone level = nobody. */
 export function findBadut(all: Match[]): BadutInfo {
-  const days = [...new Set(all.map((m) => m.session_date))].sort().reverse();
-  for (const day of days) {
-    const ms = all.filter((m) => m.session_date === day && counts(m));
-    if (ms.length < 3) continue;
-    const st = buildTable(ms).filter((s) => s.p >= 2);
-    if (st.length < 2) continue;
-    const cmp = (a: TableRow, b: TableRow) => a.pts / a.p - b.pts / b.p || a.gd / a.p - b.gd / b.p;
-    st.sort(cmp);
-    const names = st.filter((s) => cmp(s, st[0]) === 0).map((s) => s.name);
-    return { names: names.length === st.length ? [] : names, day };
-  }
-  return { names: [], day: "" };
+  const ms = all.filter((m) => counts(m) && !m.live);       // newest first
+  const latest = ms[0]?.session_date;
+  if (!latest) return { names: [], day: "", form: {} };
+  const since = new Date(latest + "T00:00:00Z");
+  since.setUTCDate(since.getUTCDate() - BADUT_ACTIVE_DAYS);
+  const cutoff = since.toISOString().slice(0, 10);
+  const active = new Set(
+    ms.filter((m) => m.session_date >= cutoff).flatMap((m) => [m.home_player!, m.away_player!])
+  );
+  const st = buildTable(ms, "pts", BADUT_GAMES).filter((s) => s.p >= BADUT_GAMES && active.has(s.name));
+  if (st.length < 2) return { names: [], day: latest, form: {} };
+  const cmp = (a: TableRow, b: TableRow) => a.pts - b.pts || a.gd - b.gd;
+  st.sort(cmp);
+  const worst = st.filter((s) => cmp(s, st[0]) === 0);
+  if (worst.length === st.length) return { names: [], day: latest, form: {} };
+  return {
+    names: worst.map((s) => s.name),
+    day: latest,
+    form: Object.fromEntries(worst.map((s) => [s.name, s.form])),
+  };
 }
 
 function leads(m: Match) {
