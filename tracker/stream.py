@@ -14,10 +14,12 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import re
 import secrets
 import threading
 import time
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
@@ -29,6 +31,39 @@ DEFAULT_WIDTH = 1280
 DEFAULT_HEIGHT = 720
 DEFAULT_ICE_SERVERS = [{"urls": "stun:stun.l.google.com:19302"}]
 HEARTBEAT_S = 25
+RETRY_COOLDOWN_S = 15
+
+_DOCS_CONFIG = Path(__file__).resolve().parent.parent / "docs" / "config.js"
+
+
+def _publishable_key_from_docs(path: Path = _DOCS_CONFIG) -> str:
+    """Read the publishable (anon) key from docs/config.js for Supabase Realtime."""
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError:
+        return ""
+    m = re.search(r"""\bkey\s*:\s*["'](sb_publishable_[^"']+|eyJ[^"']+)["']""", text)
+    return m.group(1) if m else ""
+
+
+def resolve_realtime_key(cfg: dict, docs_config: Path = _DOCS_CONFIG) -> str:
+    """Pick the API key for Supabase Realtime WebSockets.
+
+    Supabase Realtime rejects `sb_secret_*` keys; when `config.yaml` uses a
+    secret key for REST writes, fall back to `screen_share.key` or the
+    publishable key in `docs/config.js`.
+    """
+    sb = cfg.get("supabase") or {}
+    ss = cfg.get("screen_share") or {}
+    explicit = (ss.get("key") or "").strip()
+    if explicit:
+        return explicit
+    sb_key = (sb.get("key") or "").strip()
+    if sb_key.startswith("sb_secret_"):
+        pub = _publishable_key_from_docs(docs_config)
+        if pub:
+            return pub
+    return sb_key
 
 
 def realtime_ws_url(supabase_url: str, key: str) -> str:
@@ -389,7 +424,7 @@ class ScreenStreamer:
         sb = cfg.get("supabase") or {}
         ss = cfg.get("screen_share") or {}
         self.url: str = (sb.get("url") or "").strip()
-        self.key: str = (sb.get("key") or "").strip()
+        self.key: str = resolve_realtime_key(cfg)
         self.enabled: bool = bool(ss.get("enabled", True)) and bool(self.url and self.key)
         self.room: str = str(ss.get("room") or DEFAULT_ROOM).strip() or DEFAULT_ROOM
         self.fps: int = int(ss.get("fps") or DEFAULT_FPS)
@@ -401,6 +436,7 @@ class ScreenStreamer:
         self._thread: threading.Thread | None = None
         self._loop: asyncio.AbstractEventLoop | None = None
         self._stop_flag: asyncio.Event | None = None
+        self._retry_after: float = 0.0
         self._deps_checked = False
         self._deps_ok = False
 
@@ -429,6 +465,8 @@ class ScreenStreamer:
         with self._lock:
             if self._thread is not None and self._thread.is_alive():
                 return
+            if time.monotonic() < self._retry_after:
+                return
             t = threading.Thread(target=self._run_thread, daemon=True, name="screen-share")
             self._thread = t
             t.start()
@@ -437,6 +475,7 @@ class ScreenStreamer:
         with self._lock:
             loop = self._loop
             flag = self._stop_flag
+            self._retry_after = 0.0
         if loop is not None and flag is not None:
             loop.call_soon_threadsafe(flag.set)
 
@@ -453,7 +492,9 @@ class ScreenStreamer:
         try:
             loop.run_until_complete(session.run(flag))
         except Exception:
-            log.exception("screen share: session ended with error")
+            log.exception("screen share: session ended with error (retrying in %ds)", RETRY_COOLDOWN_S)
+            with self._lock:
+                self._retry_after = time.monotonic() + RETRY_COOLDOWN_S
         finally:
             with self._lock:
                 self._loop = None
