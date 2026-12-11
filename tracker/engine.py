@@ -318,6 +318,8 @@ class Engine:
             # banner sets it). Read every tick: it can show while the board is up.
             b = self._read_banner(cur) if cur is not None else self._read_kickoff_banner()
         self._handle(now, self.tracker.feed(now, r, p, f, goal=b.score if b else None))
+        if self.tracker.current is not None and self.streamer is not None:
+            self.streamer.start()
         if cur is not None and self.tracker.current is cur and r is None and p is None and f is None:
             self._check_banner(cur, b)
         if r is None and p is None and f is None and b is None:

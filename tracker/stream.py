@@ -286,16 +286,35 @@ class _RealtimeSession:
 
         async with websockets.connect(self.ws_url, ping_interval=None) as ws:
             self._ws = ws
-            await self._send_phx(
-                self.topic,
-                "phx_join",
-                {
-                    "config": {
-                        "broadcast": {"self": False},
-                        "presence": {"key": self.peer_id, "enabled": True},
+            join_ref = self._next_ref()
+            await ws.send(
+                json.dumps(
+                    {
+                        "topic": self.topic,
+                        "event": "phx_join",
+                        "payload": {
+                            "config": {
+                                "broadcast": {"ack": False, "self": False},
+                                "presence": {"key": self.peer_id, "enabled": True},
+                            }
+                        },
+                        "ref": join_ref,
                     }
-                },
+                )
             )
+            # Wait for phx_join reply before tracking presence so Supabase registers it.
+            joined = False
+            while not stop_flag.is_set() and not joined:
+                raw = await asyncio.wait_for(ws.recv(), timeout=10)
+                data = json.loads(raw)
+                if data.get("event") == "phx_reply" and data.get("ref") == join_ref:
+                    status = (data.get("payload") or {}).get("status")
+                    if status != "ok":
+                        raise RuntimeError(f"phx_join rejected: {data.get('payload')}")
+                    joined = True
+            if stop_flag.is_set():
+                return
+
             await self._send_phx(
                 self.topic,
                 "presence",
@@ -332,11 +351,15 @@ class _RealtimeSession:
                         break
                     raw = recv_task.result()
                     data = json.loads(raw)
-                    if data.get("event") == "broadcast":
+                    ev = data.get("event")
+                    if ev == "broadcast":
                         inner = (data.get("payload") or {}).get("payload")
                         sig = parse_signal(inner)
                         if sig is not None:
                             await self._handle_signal(sig)
+                    elif ev in ("phx_error", "phx_close"):
+                        log.warning("screen share: channel event %s: %s", ev, data.get("payload"))
+                        break
             finally:
                 hb_task.cancel()
                 try:
