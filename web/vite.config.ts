@@ -12,16 +12,29 @@ const MIME: Record<string, string> = {
   ".jpeg": "image/jpeg",
   ".png": "image/png",
   ".webp": "image/webp",
+  ".ico": "image/x-icon",
+  ".webmanifest": "application/manifest+json",
 };
 
-/** Serve docs/config.js and docs/photos/* during `vite dev` without duplicating them. */
+const DOCS_STATIC_FILES = new Set([
+  "/config.js",
+  "/favicon.ico",
+  "/favicon-16x16.png",
+  "/favicon-32x32.png",
+  "/apple-touch-icon.png",
+  "/android-chrome-192x192.png",
+  "/android-chrome-512x512.png",
+  "/site.webmanifest",
+]);
+
+/** Serve docs/config.js, favicons, and docs/photos/* during `vite dev` without duplicating them. */
 function serveDocsAssets(): Plugin {
   return {
     name: "serve-docs-assets",
     configureServer(server) {
       server.middlewares.use((req, res, next) => {
         const urlPath = (req.url || "").split("?")[0];
-        if (urlPath === "/config.js" || urlPath.startsWith("/photos/")) {
+        if (DOCS_STATIC_FILES.has(urlPath) || urlPath.startsWith("/photos/")) {
           const filePath = path.resolve(docsDir, "." + decodeURIComponent(urlPath));
           if (filePath.startsWith(docsDir) && fs.existsSync(filePath) && fs.statSync(filePath).isFile()) {
             const ext = path.extname(filePath).toLowerCase();

@@ -760,7 +760,15 @@
   }
 
   @media (max-width: 560px) {
-    .prow.prow-card { gap: 12px; padding: 12px; }
+    .prow.prow-card { flex-wrap: wrap; gap: 10px 12px; padding: 12px; }
+    .prow.prow-card .pact {
+      flex: 1 0 100%;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      padding-top: 8px;
+      border-top: 1px solid var(--line);
+    }
+    .prow.prow-card .pact .btn { flex: 1 1 auto; text-align: center; }
     .fc-card { width: 138px; }
     .fc-ovr { font-size: 23px; }
     .fc-portrait { width: 62px; height: 62px; }
@@ -793,7 +801,7 @@
     .tabs button { padding: 7px 11px; font-size: 13px; }
     .prow.prow-card {
       flex-direction: row;
-      flex-wrap: nowrap;
+      flex-wrap: wrap;
       align-items: center;
       gap: 10px;
       padding: 10px;
