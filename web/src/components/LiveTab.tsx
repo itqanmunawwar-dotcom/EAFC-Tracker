@@ -216,7 +216,7 @@ export function LiveTab({ live, liveErr, all, badut }: LiveTabProps) {
             {slumps.map((x) =>
               x.now === "L" ? (
                 <p key={x.n}>
-                  <b>{x.n}</b>: Nampak macam sambung mandi taik ni 💩
+                  Nampak macam <b>{x.n}</b> sambung mandi taik ni 💩
                 </p>
               ) : (
                 <p key={x.n}>
