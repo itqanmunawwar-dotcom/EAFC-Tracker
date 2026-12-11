@@ -20,3 +20,6 @@ tools/replay_test.py
 
 # Web app dependencies
 node_modules/
+
+# Claude's Supabase connector (read-only, this PC only)
+.mcp.json

@@ -55,6 +55,15 @@ export interface Player {
   photo_url?: string | null;
 }
 
+export interface Tournament {
+  id: number;
+  name: string;
+  players: string[];
+  legs: 1 | 2;
+  started_at: string;
+  ended_at: string | null;
+}
+
 export type TabId = "live" | "standings" | "awards" | "rival" | "players" | "delete";
 
 export type FilterKind =

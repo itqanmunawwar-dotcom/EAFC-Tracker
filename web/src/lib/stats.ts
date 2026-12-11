@@ -193,8 +193,14 @@ export const inRange = (m: Match, r: { from: string | null; to: string | null })
 
 export type StandingsMode = "pts" | "ppg";
 
-/** limit: count only each player's last `limit` games (0 = every game). matches: newest first. */
-export function buildTable(matches: Match[], mode: StandingsMode = "pts", limit = 0): TableRow[] {
+/** limit: count only each player's last `limit` games (0 = every game). matches: newest first.
+ *  roster: players listed even before their first game (round robin). */
+export function buildTable(
+  matches: Match[],
+  mode: StandingsMode = "pts",
+  limit = 0,
+  roster: string[] = []
+): TableRow[] {
   const t: Record<string, TableRow> = {};
   let keep: Set<string> | null = null;               // "matchId:side" inside the player's window
   if (limit > 0) {
@@ -224,6 +230,7 @@ export function buildTable(matches: Match[], mode: StandingsMode = "pts", limit 
       fav: "",
     });
 
+  for (const p of roster) row(p);
   for (const m of [...matches].reverse()) {
     if (!counts(m)) continue;
     const sides: [string, number, number, "home" | "away"][] = [
@@ -267,12 +274,15 @@ export function getMovement(
   ms: Match[],
   lm: Match | null,
   mode: StandingsMode = "pts",
-  limit = 0
+  limit = 0,
+  roster: string[] = []
 ): MovementInfo {
   const ref = lm || ms.find(counts) || null;
-  const st = buildTable(lm ? [lm, ...ms] : ms, mode, limit);
+  const st = buildTable(lm ? [lm, ...ms] : ms, mode, limit, roster);
   if (!ref) return { st, before: null, ref: null, why: "" };
-  const before = buildTable(lm ? ms : ms.filter((m) => m !== ref), mode, limit).map((s) => s.name);
+  const before = buildTable(lm ? ms : ms.filter((m) => m !== ref), mode, limit, roster).map(
+    (s) => s.name
+  );
   return {
     st,
     before,

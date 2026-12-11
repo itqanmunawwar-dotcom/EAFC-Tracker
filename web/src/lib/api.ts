@@ -1,4 +1,4 @@
-import type { LiveRow, Match, Player } from "../types";
+import type { LiveRow, Match, Player, Tournament } from "../types";
 
 export interface AppConfig {
   api: string;
@@ -48,6 +48,18 @@ export async function fetchPlayers(api: string, key: string): Promise<Player[] |
     return fallback.ok ? await fallback.json() : null;
   } catch {
     return null;
+  }
+}
+
+/** Every tournament, newest first; [] if schema.sql hasn't been re-run yet. */
+export async function fetchTournaments(api: string, key: string): Promise<Tournament[]> {
+  try {
+    const r = await fetch(`${api}/rest/v1/tournaments?select=*&order=started_at.desc`, {
+      headers: authHeaders(key),
+    });
+    return r.ok ? await r.json() : [];
+  } catch {
+    return [];
   }
 }
 

@@ -10,6 +10,7 @@ interface StandingsTableProps {
   compact?: boolean;
   mode?: StandingsMode;
   limit?: number;          // each player's last N games only (0 = all)
+  roster?: string[];       // list these players even with no games yet
 }
 
 export function StandingsTable({
@@ -20,8 +21,9 @@ export function StandingsTable({
   compact = false,
   mode = "pts",
   limit = 0,
+  roster,
 }: StandingsTableProps) {
-  const mv = getMovement(matches, liveMatch, mode, limit);
+  const mv = getMovement(matches, liveMatch, mode, limit, roster);
   const st = mv.st;
   if (!st.length) return null;
 
@@ -76,7 +78,7 @@ export function StandingsTable({
             return (
               <tr
                 key={s.name}
-                className={`${i === 0 ? "leader" : ""}${isPlaying ? " inlive" : ""}`.trim()}
+                className={`${i === 0 && s.p > 0 ? "leader" : ""}${isPlaying ? " inlive" : ""}`.trim()}
               >
                 <td className="rank">
                   {i + 1}

@@ -103,6 +103,12 @@ create policy "anyone can watch live"
 --                                                       "home_pens", "away_pens"}  -> true if found
 --                   (pens: both null, or both set on a level score)
 --                   (session dates, both optional, inclusive)              -> rows deleted
+--   tournaments     GET  /rest/v1/tournaments?select=*&order=started_at.desc  (anyone)
+--   start one       POST /rest/v1/rpc/start_tournament {"pin", "tname", "player_names", "legs"}
+--   end one         POST /rest/v1/rpc/end_tournament   {"pin", "tournament_id"}  -> true if it was running
+--   delete one      POST /rest/v1/rpc/delete_tournament {"pin", "tournament_id"} -> true if found
+--                   (a tournament is only its players and dates: the page counts the matches
+--                   played between them in that time, so the tracker needs no change)
 
 create table if not exists public.players (
     name      text primary key check (length(name) between 1 and 30),
@@ -129,6 +135,25 @@ alter table public.player_renames enable row level security;
 drop policy if exists "anyone can read renames" on public.player_renames;
 create policy "anyone can read renames"
     on public.player_renames for select
+    to anon, authenticated
+    using (true);
+
+-- ------------------------------------------------------------ tournaments ---
+-- League (round robin): every player meets every other player `legs` times. Only the
+-- players and the dates are stored; the first `legs` matches between each pair,
+-- played while the tournament runs, are its fixtures (worked out on the page).
+create table if not exists public.tournaments (
+    id          bigint generated always as identity primary key,
+    name        text not null check (length(name) between 1 and 40),
+    players     text[] not null,
+    legs        integer not null default 1 check (legs in (1, 2)),
+    started_at  timestamptz not null default now(),
+    ended_at    timestamptz                    -- null = still running
+);
+alter table public.tournaments enable row level security;
+drop policy if exists "anyone can read tournaments" on public.tournaments;
+create policy "anyone can read tournaments"
+    on public.tournaments for select
     to anon, authenticated
     using (true);
 
@@ -244,6 +269,10 @@ begin
     update public.matches set away_player = new_clean where lower(away_player) = lower(old_clean);
     get diagnostics m = row_count;
     insert into public.player_renames (old_name, new_name) values (old_clean, new_clean);
+    update public.tournaments t
+       set players = array(select distinct case when lower(p) = lower(old_clean) then new_clean else p end
+                             from unnest(t.players) p)
+     where exists (select 1 from unnest(t.players) p where lower(p) = lower(old_clean));
     return n + m;
 end;
 $$;
@@ -333,13 +362,77 @@ begin
 end;
 $$;
 
+create or replace function public.start_tournament(pin text, tname text, player_names text[], legs integer default 1)
+returns public.tournaments
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+    clean  text := regexp_replace(btrim(coalesce(tname, '')), '\s+', ' ', 'g');
+    names  text[];
+    result public.tournaments;
+begin
+    perform private.require_pin(pin);
+    if exists (select 1 from public.tournaments where ended_at is null) then
+        raise exception 'a tournament is already running: end it first' using errcode = '22023';
+    end if;
+    select array_agg(distinct regexp_replace(btrim(n), '\s+', ' ', 'g'))
+      into names
+      from unnest(coalesce(player_names, '{}')) n
+     where length(btrim(n)) between 1 and 30;
+    if coalesce(array_length(names, 1), 0) < 3 then
+        raise exception 'pick at least 3 players' using errcode = '22023';
+    end if;
+    if coalesce(legs, 0) not in (1, 2) then
+        raise exception 'legs must be 1 or 2' using errcode = '22023';
+    end if;
+    if length(clean) < 1 then                        -- "Season N"
+        select 'Season ' || (count(*) + 1) into clean from public.tournaments;
+    end if;
+    insert into public.tournaments (name, players, legs)
+    values (left(clean, 40), names, start_tournament.legs)
+    returning * into result;
+    return result;
+end;
+$$;
+
+create or replace function public.end_tournament(pin text, tournament_id bigint)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+    perform private.require_pin(pin);
+    update public.tournaments set ended_at = now()
+     where id = end_tournament.tournament_id and ended_at is null;
+    return found;
+end;
+$$;
+
+create or replace function public.delete_tournament(pin text, tournament_id bigint)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+    perform private.require_pin(pin);
+    delete from public.tournaments where id = delete_tournament.tournament_id;
+    return found;                                    -- its matches are kept
+end;
+$$;
+
 do $$
 declare f text;
 begin
     foreach f in array array['check_pin(text)', 'add_player(text, text)', 'remove_player(text, text)',
                              'rename_player(text, text, text)', 'set_player_photo(text, text, text)',
                              'delete_matches(text, date, date)', 'delete_match(text, text)',
-                             'edit_match_score(text, text, integer, integer, integer, integer)'] loop
+                             'edit_match_score(text, text, integer, integer, integer, integer)',
+                             'start_tournament(text, text, text[], integer)',
+                             'end_tournament(text, bigint)', 'delete_tournament(text, bigint)'] loop
         execute format('revoke all on function public.%s from public', f);
         execute format('grant execute on function public.%s to anon, authenticated', f);
     end loop;
@@ -352,9 +445,10 @@ delete from private.settings where key = 'players_pin';   -- old name of the PIN
 -- may touch a table at all; the row-level-security policies above still decide
 -- what it may do: the public (anon) key can only read.
 grant usage on schema public to anon, authenticated, service_role;
-grant select on public.matches, public.live, public.players, public.player_renames
-    to anon, authenticated;
-grant all on public.matches, public.live, public.players, public.player_renames to service_role;
+grant select on public.matches, public.live, public.players, public.player_renames,
+    public.tournaments to anon, authenticated;
+grant all on public.matches, public.live, public.players, public.player_renames,
+    public.tournaments to service_role;
 grant usage, select on all sequences in schema public to service_role;
 
 -- ------------------------------------------------------------ player photos ---
