@@ -4,7 +4,11 @@ export interface AppConfig {
   api: string;
   key: string;
   title: string;
+  screenShareRoom: string;
+  iceServers: RTCIceServer[];
 }
+
+const DEFAULT_ICE_SERVERS: RTCIceServer[] = [{ urls: "stun:stun.l.google.com:19302" }];
 
 export function getConfig(): AppConfig {
   const cfg = window.FIFA_CONFIG || {};
@@ -16,7 +20,10 @@ export function getConfig(): AppConfig {
     .replace(/\/rest\/v1$/, "");
   const key = (testing && qs.get("key")) || cfg.key || "";
   const title = cfg.title || "FC Nights";
-  return { api, key, title };
+  const screenShareRoom = (cfg.screenShareRoom || "main").trim() || "main";
+  const iceServers =
+    Array.isArray(cfg.iceServers) && cfg.iceServers.length > 0 ? cfg.iceServers : DEFAULT_ICE_SERVERS;
+  return { api, key, title, screenShareRoom, iceServers };
 }
 
 function authHeaders(key: string): Record<string, string> {

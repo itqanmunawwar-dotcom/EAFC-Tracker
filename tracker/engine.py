@@ -78,10 +78,11 @@ def player_names(cfg: dict) -> list[str]:
 
 class Engine:
     def __init__(self, cfg: dict, store: Store, ui: UI, screen: Screen,
-                 debug_dir: Path | None = None, roster=None, live=None):
+                 debug_dir: Path | None = None, roster=None, live=None, streamer=None):
         self.cfg, self.store, self.ui, self.screen = cfg, store, ui, screen
         self.roster = roster                     # players.Roster: config + online list
         self.live = live                         # live.Live: what the page's Live tab shows
+        self.streamer = streamer                 # stream.ScreenStreamer: auto screen share
         self._last_ended: Match | None = None
         self.reader = ScoreboardReader()
         self.tracker = MatchTracker(Settings(min_minute_to_count=cfg.get("min_minute_to_count", 10)))
@@ -151,6 +152,8 @@ class Engine:
         if mt != self._last_menu:
             log.info("menu: %s  %s v %s", mt.screen, mt.home_team, mt.away_team)
             self._last_menu = mt
+        if self.streamer is not None and mt.screen in ("select_teams", "match_preview"):
+            self.streamer.start()
         pair = self.session.on_menu(mt)
         if pair is not None:
             sides = {"home": pair.home_team, "away": pair.away_team}
@@ -329,3 +332,5 @@ class Engine:
     def game_closed(self, now: float) -> None:
         self._handle(now, self.tracker.close(now))
         self._publish(now)
+        if self.streamer is not None:
+            self.streamer.stop()

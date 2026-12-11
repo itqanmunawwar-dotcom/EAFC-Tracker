@@ -67,6 +67,10 @@ function writeHashState(tab: TabId, F: FilterState) {
 
 export function App() {
   const cfg = useMemo(() => getConfig(), []);
+  const shareConfig = useMemo(
+    () => ({ url: cfg.api, key: cfg.key, room: cfg.screenShareRoom, iceServers: cfg.iceServers }),
+    [cfg]
+  );
   const initial = useMemo(() => readHashState(), []);
 
   const [tab, setTab] = useState<TabId>(initial.tab);
@@ -409,7 +413,7 @@ export function App() {
         ) : (
           <>
             {tab === "live" && (
-              <LiveTab live={live} liveErr={liveErr} all={all} badut={badut} />
+              <LiveTab live={live} liveErr={liveErr} all={all} badut={badut} share={shareConfig} />
             )}
 
             {tab === "standings" && (

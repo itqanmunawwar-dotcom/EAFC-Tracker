@@ -1,3 +1,4 @@
+/// <reference types="vitest/config" />
 import fs from "node:fs";
 import path from "node:path";
 import { defineConfig, type Plugin } from "vite";
@@ -42,5 +43,8 @@ export default defineConfig({
   build: {
     outDir: "../docs",
     emptyOutDir: false,
+  },
+  test: {
+    environment: "jsdom",
   },
 });

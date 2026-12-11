@@ -11,17 +11,29 @@ import {
   outcome,
   timeLabel,
 } from "../lib/stats";
+import type { RoomConfig } from "../lib/signaling";
 import { Avatar } from "./Avatar";
 import { GoalTimeline } from "./GoalTimeline";
+import { ScreenSharePanel } from "./ScreenSharePanel";
 
 interface LiveTabProps {
   live: LiveRow | null;
   liveErr: string;
   all: Match[];
   badut: BadutInfo;
+  share: RoomConfig;
 }
 
-export function LiveTab({ live, liveErr, all, badut }: LiveTabProps) {
+export function LiveTab({ share, ...rest }: LiveTabProps) {
+  return (
+    <>
+      <ScreenSharePanel config={share} />
+      <LiveMatch {...rest} />
+    </>
+  );
+}
+
+function LiveMatch({ live, liveErr, all, badut }: Omit<LiveTabProps, "share">) {
   if (!live && liveErr) {
     return (
       <div className="error" style={{ marginTop: 18 }}>

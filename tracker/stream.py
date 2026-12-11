@@ -1,0 +1,439 @@
+"""Automatic WebRTC screen sharing from the gaming PC to the Live tab.
+
+When the tracker sees the "Select Teams" screen (or a match in progress), it
+starts streaming the primary monitor over WebRTC peer-to-peer to anyone watching
+the Live tab. Signaling uses the same Supabase Realtime channel (`screen-share:<room>`)
+and JSON message format as `web/src/lib/signaling.ts`, so viewers auto-connect
+and auto-play with no extra server.
+
+Requires `aiortc` and `websockets` (listed in requirements.txt). If either is
+missing, the tracker logs a note and keeps tracking matches without streaming.
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import secrets
+import threading
+import time
+from datetime import datetime, timezone
+from typing import Any
+from urllib.parse import urlparse
+
+log = logging.getLogger("tracker")
+
+DEFAULT_ROOM = "main"
+DEFAULT_FPS = 20
+DEFAULT_WIDTH = 1280
+DEFAULT_HEIGHT = 720
+DEFAULT_ICE_SERVERS = [{"urls": "stun:stun.l.google.com:19302"}]
+HEARTBEAT_S = 25
+
+
+def realtime_ws_url(supabase_url: str, key: str) -> str:
+    """Build the Supabase Realtime Phoenix WebSocket URL from the project URL."""
+    base = supabase_url.strip().rstrip("/").removesuffix("/rest/v1").rstrip("/")
+    parsed = urlparse(base)
+    scheme = "wss" if parsed.scheme == "https" else "ws"
+    return f"{scheme}://{parsed.netloc}/realtime/v1/websocket?apikey={key}&vsn=1.0.0"
+
+
+def new_peer_id() -> str:
+    return secrets.token_hex(16)
+
+
+def parse_signal(raw: Any) -> dict[str, Any] | None:
+    """Validate an incoming broadcast signal payload (matches web/src/lib/signaling.ts)."""
+    if not isinstance(raw, dict):
+        return None
+    msg_type = raw.get("type")
+    sender = raw.get("from")
+    if not isinstance(sender, str) or len(sender) < 8:
+        return None
+    if msg_type in ("join", "leave"):
+        to = raw.get("to")
+        return {"type": msg_type, "from": sender, "to": to} if isinstance(to, str) else None
+    if msg_type == "answer":
+        to = raw.get("to")
+        sdp = raw.get("sdp")
+        if isinstance(to, str) and isinstance(sdp, dict) and sdp.get("type") == "answer" and isinstance(sdp.get("sdp"), str):
+            return {"type": "answer", "from": sender, "to": to, "sdp": sdp}
+        return None
+    if msg_type == "ice":
+        to = raw.get("to")
+        cand = raw.get("candidate")
+        if isinstance(to, str) and isinstance(cand, dict) and isinstance(cand.get("candidate"), str):
+            return {"type": "ice", "from": sender, "to": to, "candidate": cand}
+        return None
+    return None
+
+
+def _make_screen_track(fps: int, width: int, height: int):
+    """Create an aiortc VideoStreamTrack that captures the primary monitor via mss."""
+    import av
+    import mss
+    import numpy as np
+    from aiortc import VideoStreamTrack
+    from PIL import Image
+
+    class ScreenTrack(VideoStreamTrack):
+        kind = "video"
+
+        def __init__(self) -> None:
+            super().__init__()
+            self._sct = mss.mss()
+            self._mon = self._sct.monitors[1]
+            self._interval = 1.0 / max(1, fps)
+            self._last = 0.0
+
+        async def recv(self):
+            pts, time_base = await self.next_timestamp()
+            now = time.monotonic()
+            wait = self._interval - (now - self._last)
+            if wait > 0:
+                await asyncio.sleep(wait)
+            self._last = time.monotonic()
+
+            raw = self._sct.grab(self._mon)
+            img = Image.frombytes("RGB", raw.size, raw.bgra, "raw", "BGRX")
+            if img.size != (width, height):
+                img = img.resize((width, height), Image.BILINEAR)
+            frame = av.VideoFrame.from_ndarray(np.asarray(img), format="rgb24")
+            frame.pts = pts
+            frame.time_base = time_base
+            return frame
+
+        def stop(self) -> None:
+            super().stop()
+            try:
+                self._sct.close()
+            except Exception:
+                pass
+
+    return ScreenTrack()
+
+
+def _parse_ice_candidate(cand: dict[str, Any]):
+    """Convert a browser RTCIceCandidateInit dict into an aiortc RTCIceCandidate."""
+    from aiortc.sdp import candidate_from_sdp
+
+    line = cand.get("candidate", "")
+    if not line:
+        return None
+    sdp_part = line[len("candidate:"):] if line.startswith("candidate:") else line
+    parsed = candidate_from_sdp(sdp_part)
+    parsed.sdpMid = cand.get("sdpMid")
+    parsed.sdpMLineIndex = cand.get("sdpMLineIndex")
+    return parsed
+
+
+def _build_rtc_config(ice_servers: list[dict[str, Any]]):
+    from aiortc import RTCConfiguration, RTCIceServer
+
+    servers = []
+    for s in ice_servers or DEFAULT_ICE_SERVERS:
+        urls = s.get("urls")
+        if not urls:
+            continue
+        servers.append(
+            RTCIceServer(
+                urls=urls,
+                username=s.get("username"),
+                credential=s.get("credential"),
+            )
+        )
+    return RTCConfiguration(iceServers=servers)
+
+
+class _RealtimeSession:
+    """Asyncio session that joins Supabase Realtime as a sharer and serves WebRTC viewers."""
+
+    def __init__(
+        self,
+        supabase_url: str,
+        key: str,
+        room: str,
+        ice_servers: list[dict[str, Any]],
+        fps: int,
+        width: int,
+        height: int,
+    ) -> None:
+        self.ws_url = realtime_ws_url(supabase_url, key)
+        self.topic = f"realtime:screen-share:{room}"
+        self.ice_servers = ice_servers
+        self.fps = fps
+        self.width = width
+        self.height = height
+        self.peer_id = new_peer_id()
+        self.started_at = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        self._ref = 0
+        self._ws: Any = None
+        self._pcs: dict[str, Any] = {}
+        self._pending_ice: dict[str, list[dict[str, Any]]] = {}
+        self._track: Any = None
+
+    def _next_ref(self) -> str:
+        self._ref += 1
+        return str(self._ref)
+
+    async def _send_phx(self, topic: str, event: str, payload: dict[str, Any]) -> None:
+        if self._ws is None:
+            return
+        msg = json.dumps({"topic": topic, "event": event, "payload": payload, "ref": self._next_ref()})
+        await self._ws.send(msg)
+
+    async def _send_signal(self, payload: dict[str, Any]) -> None:
+        await self._send_phx(
+            self.topic,
+            "broadcast",
+            {"type": "broadcast", "event": "signal", "payload": payload},
+        )
+
+    async def _close_viewer(self, viewer_id: str) -> None:
+        pc = self._pcs.pop(viewer_id, None)
+        self._pending_ice.pop(viewer_id, None)
+        if pc is not None:
+            try:
+                await pc.close()
+            except Exception:
+                pass
+
+    async def _offer_to(self, viewer_id: str) -> None:
+        from aiortc import RTCPeerConnection
+        from aiortc.contrib.media import MediaRelay
+
+        await self._close_viewer(viewer_id)
+        if self._track is None:
+            self._track = _make_screen_track(self.fps, self.width, self.height)
+            self._relay = MediaRelay()
+
+        pc = RTCPeerConnection(configuration=_build_rtc_config(self.ice_servers))
+        self._pcs[viewer_id] = pc
+        pc.addTrack(self._relay.subscribe(self._track))
+
+        @pc.on("connectionstatechange")
+        async def _on_state() -> None:
+            if pc.connectionState in ("failed", "closed"):
+                if self._pcs.get(viewer_id) is pc:
+                    await self._close_viewer(viewer_id)
+
+        try:
+            offer = await pc.createOffer()
+            await pc.setLocalDescription(offer)
+            # Wait briefly for ICE gathering so the offer carries candidates.
+            for _ in range(20):
+                if pc.iceGatheringState == "complete":
+                    break
+                await asyncio.sleep(0.05)
+            await self._send_signal(
+                {
+                    "type": "offer",
+                    "from": self.peer_id,
+                    "to": viewer_id,
+                    "sdp": {"type": "offer", "sdp": pc.localDescription.sdp},
+                }
+            )
+            log.info("screen share: sent offer to viewer %s (%d watching)", viewer_id[:8], len(self._pcs))
+        except Exception:
+            log.exception("screen share: offer failed for %s", viewer_id[:8])
+            await self._close_viewer(viewer_id)
+
+    async def _apply_answer(self, viewer_id: str, sdp_str: str) -> None:
+        from aiortc import RTCSessionDescription
+
+        pc = self._pcs.get(viewer_id)
+        if pc is None:
+            return
+        try:
+            await pc.setRemoteDescription(RTCSessionDescription(sdp=sdp_str, type="answer"))
+            for cand in self._pending_ice.pop(viewer_id, []):
+                parsed = _parse_ice_candidate(cand)
+                if parsed is not None:
+                    await pc.addIceCandidate(parsed)
+        except Exception:
+            log.exception("screen share: answer failed for %s", viewer_id[:8])
+            await self._close_viewer(viewer_id)
+
+    async def _add_ice(self, viewer_id: str, cand: dict[str, Any]) -> None:
+        pc = self._pcs.get(viewer_id)
+        if pc is None or pc.remoteDescription is None:
+            self._pending_ice.setdefault(viewer_id, []).append(cand)
+            return
+        try:
+            parsed = _parse_ice_candidate(cand)
+            if parsed is not None:
+                await pc.addIceCandidate(parsed)
+        except Exception:
+            pass
+
+    async def _handle_signal(self, msg: dict[str, Any]) -> None:
+        if msg.get("to") != self.peer_id:
+            return
+        mtype = msg["type"]
+        sender = msg["from"]
+        if mtype == "join":
+            await self._offer_to(sender)
+        elif mtype == "leave":
+            await self._close_viewer(sender)
+        elif mtype == "answer":
+            await self._apply_answer(sender, msg["sdp"]["sdp"])
+        elif mtype == "ice":
+            await self._add_ice(sender, msg["candidate"])
+
+    async def run(self, stop_flag: asyncio.Event) -> None:
+        import websockets
+
+        async with websockets.connect(self.ws_url, ping_interval=None) as ws:
+            self._ws = ws
+            await self._send_phx(
+                self.topic,
+                "phx_join",
+                {
+                    "config": {
+                        "broadcast": {"self": False},
+                        "presence": {"key": self.peer_id, "enabled": True},
+                    }
+                },
+            )
+            await self._send_phx(
+                self.topic,
+                "presence",
+                {
+                    "type": "presence",
+                    "event": "track",
+                    "payload": {
+                        "peerId": self.peer_id,
+                        "role": "sharer",
+                        "startedAt": self.started_at,
+                    },
+                },
+            )
+            log.info("screen share: live on room '%s' (peer %s)", self.topic.split(":")[-1], self.peer_id[:8])
+
+            async def _heartbeat() -> None:
+                while not stop_flag.is_set():
+                    try:
+                        await asyncio.wait_for(stop_flag.wait(), timeout=HEARTBEAT_S)
+                    except asyncio.TimeoutError:
+                        await self._send_phx("phoenix", "heartbeat", {})
+
+            hb_task = asyncio.create_task(_heartbeat())
+            try:
+                while not stop_flag.is_set():
+                    recv_task = asyncio.create_task(ws.recv())
+                    stop_task = asyncio.create_task(stop_flag.wait())
+                    done, pending = await asyncio.wait(
+                        {recv_task, stop_task}, return_when=asyncio.FIRST_COMPLETED
+                    )
+                    for t in pending:
+                        t.cancel()
+                    if stop_task in done:
+                        break
+                    raw = recv_task.result()
+                    data = json.loads(raw)
+                    if data.get("event") == "broadcast":
+                        inner = (data.get("payload") or {}).get("payload")
+                        sig = parse_signal(inner)
+                        if sig is not None:
+                            await self._handle_signal(sig)
+            finally:
+                hb_task.cancel()
+                try:
+                    await self._send_signal(
+                        {"type": "stop", "from": self.peer_id, "startedAt": self.started_at}
+                    )
+                    await self._send_phx(
+                        self.topic,
+                        "presence",
+                        {"type": "presence", "event": "untrack"},
+                    )
+                except Exception:
+                    pass
+                for vid in list(self._pcs):
+                    await self._close_viewer(vid)
+                if self._track is not None:
+                    self._track.stop()
+                    self._track = None
+                self._ws = None
+                log.info("screen share: stopped")
+
+
+class ScreenStreamer:
+    """Thread-safe controller used by Engine and main.py to auto-start/stop sharing."""
+
+    def __init__(self, cfg: dict) -> None:
+        sb = cfg.get("supabase") or {}
+        ss = cfg.get("screen_share") or {}
+        self.url: str = (sb.get("url") or "").strip()
+        self.key: str = (sb.get("key") or "").strip()
+        self.enabled: bool = bool(ss.get("enabled", True)) and bool(self.url and self.key)
+        self.room: str = str(ss.get("room") or DEFAULT_ROOM).strip() or DEFAULT_ROOM
+        self.fps: int = int(ss.get("fps") or DEFAULT_FPS)
+        self.width: int = int(ss.get("width") or DEFAULT_WIDTH)
+        self.height: int = int(ss.get("height") or DEFAULT_HEIGHT)
+        self.ice_servers: list[dict[str, Any]] = list(ss.get("ice_servers") or DEFAULT_ICE_SERVERS)
+
+        self._lock = threading.Lock()
+        self._thread: threading.Thread | None = None
+        self._loop: asyncio.AbstractEventLoop | None = None
+        self._stop_flag: asyncio.Event | None = None
+        self._deps_checked = False
+        self._deps_ok = False
+
+    @property
+    def active(self) -> bool:
+        with self._lock:
+            return self._thread is not None and self._thread.is_alive()
+
+    def _check_deps(self) -> bool:
+        if self._deps_checked:
+            return self._deps_ok
+        self._deps_checked = True
+        try:
+            import aiortc  # noqa: F401
+            import av  # noqa: F401
+            import websockets  # noqa: F401
+            self._deps_ok = True
+        except ImportError as e:
+            log.warning("screen share disabled: missing Python package (%s). Run setup.bat to install.", e)
+            self._deps_ok = False
+        return self._deps_ok
+
+    def start(self) -> None:
+        if not self.enabled or not self._check_deps():
+            return
+        with self._lock:
+            if self._thread is not None and self._thread.is_alive():
+                return
+            t = threading.Thread(target=self._run_thread, daemon=True, name="screen-share")
+            self._thread = t
+            t.start()
+
+    def stop(self) -> None:
+        with self._lock:
+            loop = self._loop
+            flag = self._stop_flag
+        if loop is not None and flag is not None:
+            loop.call_soon_threadsafe(flag.set)
+
+    def _run_thread(self) -> None:
+        loop = asyncio.new_event_loop()
+        asyncio.set_event_loop(loop)
+        flag = asyncio.Event()
+        with self._lock:
+            self._loop = loop
+            self._stop_flag = flag
+        session = _RealtimeSession(
+            self.url, self.key, self.room, self.ice_servers, self.fps, self.width, self.height
+        )
+        try:
+            loop.run_until_complete(session.run(flag))
+        except Exception:
+            log.exception("screen share: session ended with error")
+        finally:
+            with self._lock:
+                self._loop = None
+                self._stop_flag = None
+                self._thread = None
+            loop.close()

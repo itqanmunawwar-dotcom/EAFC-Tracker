@@ -31,6 +31,7 @@ from .capture import Grabber
 from .engine import AskRequest, Engine, Slot, player_names
 from .popup import BG, FG, MUTED, FONT, TkUI
 from .store import DB_PATH, Store, describe, session_date
+from .stream import ScreenStreamer
 from .watcher import game_running, lower_own_priority
 
 log = logging.getLogger("tracker")
@@ -60,12 +61,14 @@ def tray_image(active: bool) -> Image.Image:
 
 class Worker(threading.Thread):
     def __init__(self, cfg: dict, store: Store, ui: TkUI, always: bool, perf: bool,
-                 on_state: callable, debug: bool = False, roster: Roster | None = None, live=None):
+                 on_state: callable, debug: bool = False, roster: Roster | None = None,
+                 live=None, streamer: ScreenStreamer | None = None):
         super().__init__(daemon=True, name="poller")
         self.cfg, self.store, self.ui = cfg, store, ui
         self.always, self.perf, self.on_state, self.debug = always, perf, on_state, debug
         self.roster = roster
         self.live = live
+        self.streamer = streamer
         self.stop_event = threading.Event()
 
     def run(self) -> None:
@@ -77,7 +80,7 @@ class Worker(threading.Thread):
         screen = Grabber()
         engine = Engine(self.cfg, self.store, self.ui, screen,
                         debug_dir=DB_PATH.parent / "debug" if self.debug else None,
-                        roster=self.roster, live=self.live)
+                        roster=self.roster, live=self.live, streamer=self.streamer)
         proc = psutil.Process()
         proc.cpu_percent(None)
         next_perf = time.time() + 60
@@ -195,14 +198,16 @@ def main() -> None:
 
     roster = Roster(cfg)
     live_state = Live()
+    streamer = ScreenStreamer(cfg)
     worker = Worker(cfg, store, ui, args.always, args.perf, on_state, debug=args.debug,
-                    roster=roster, live=live_state)
+                    roster=roster, live=live_state, streamer=streamer)
 
     def undo(_icon=None, _item=None):
         row = store.delete_last()
         ui.notify(f"Removed: {describe(row)}" if row else "Nothing to undo")
 
     def quit_app(_icon=None, _item=None):
+        streamer.stop()
         worker.stop_event.set()
         icon.stop()
         ui.call(root.quit)
@@ -226,6 +231,7 @@ def main() -> None:
     try:
         root.mainloop()
     finally:
+        streamer.stop()
         worker.stop_event.set()
         icon.stop()
 

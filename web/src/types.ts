@@ -131,6 +131,10 @@ export interface FifaConfig {
   url?: string;
   key?: string;
   title?: string;
+  /** Screen-share room name. Defaults to "main". */
+  screenShareRoom?: string;
+  /** WebRTC ICE servers. Defaults to a public STUN server; add a TURN server here for strict networks. */
+  iceServers?: RTCIceServer[];
 }
 
 declare global {
