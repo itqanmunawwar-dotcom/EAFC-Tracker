@@ -173,9 +173,22 @@
   .lform { display: flex; width: fit-content; margin: 6px auto 0; }
   .lform i { width: 20px; height: 20px; line-height: 20px; }
   .lform.slump { padding: 2px 4px; border-radius: 999px; background: rgba(230,70,60,.16); }
+  .lnail { margin: 10px auto 4px; width: fit-content; max-width: 92%; padding: 6px 16px; border-radius: 999px;
+           font-size: 14px; font-weight: 700; letter-spacing: .01em; color: #fff; text-align: center;
+           background: linear-gradient(135deg, #5b5bf0 0%, #8b5cf6 55%, #c056e8 100%);
+           border: 1px solid rgba(255,255,255,.28);
+           box-shadow: 0 4px 14px rgba(110,80,240,.35), inset 0 1px 0 rgba(255,255,255,.25);
+           animation: lnail .5s ease-in-out infinite alternate; }
+  .lnail b { color: #fff3b0; }
+  .lnail.kenduri { background: linear-gradient(135deg, #0ea5a4 0%, #22c55e 100%);
+                   box-shadow: 0 4px 14px rgba(20,170,120,.35), inset 0 1px 0 rgba(255,255,255,.25);
+                   animation: kenduri .6s ease-in-out infinite alternate; }
+  @keyframes kenduri { from { transform: rotate(-2deg); } to { transform: rotate(2deg); } }
+  @keyframes lnail { from { transform: translateX(-1.5px); } to { transform: translateX(1.5px); } }
+  @media (prefers-reduced-motion: reduce) { .lnail, .lnail.kenduri { animation: none; } }
   .lslump-q { margin: 12px 0 2px; text-align: center; }
   .lslump-q p { margin: 4px 0; font-size: 16px; font-style: italic; }
-  .lslump-q b { color: var(--loss); font-style: normal; }
+  .lslump-q b { color: var(--accent); font-style: normal; }
   /* live score on the two playing rows of the table */
   .livescore { display: inline-flex; align-items: center; gap: 5px; margin-left: 6px; padding: 1px 8px 1px 1px;
                border-radius: 999px; font-size: 12px; white-space: nowrap; vertical-align: middle;

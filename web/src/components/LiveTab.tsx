@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { BadutInfo, LiveRow, Match, Outcome } from "../types";
+import type { BadutInfo, LiveRow, Match } from "../types";
 import {
   FT_SHOW_S,
   STALE_S,
@@ -15,6 +15,7 @@ import {
 import { Avatar } from "./Avatar";
 import { TvMode } from "./TvMode";
 import { GoalTimeline } from "./GoalTimeline";
+import { LOSS_RUN, formLines, pastForm, topLine, topPill, type Part } from "../lib/livecopy";
 
 interface LiveTabProps {
   live: LiveRow | null;
@@ -83,27 +84,21 @@ export function LiveTab({ live, liveErr, all, badut }: LiveTabProps) {
           .filter((o) => o.delta && ![L.home_player, L.away_player].includes(o.n))
       : [];
 
-  /** A player's results before this match, newest first (finished, counted matches only). */
-  const pastForm = (name: string | null): Outcome[] => {
-    if (!name) return [];
-    const out: Outcome[] = [];
-    for (const m of all) {
-      if (m.id === L.match_id || m.live || !counts(m)) continue;
-      const side = m.home_player === name ? "home" : m.away_player === name ? "away" : null;
-      if (side) out.push(outcome(m, side));
-    }
-    return out;
-  };
+  const pastFormOf = (name: string | null) => pastForm(all, name, L.match_id);
   const lossStreak = (name: string | null) => {
-    const f = pastForm(name);
+    const f = pastFormOf(name);
     const i = f.findIndex((r) => r !== "L");
     return i < 0 ? f.length : i;
   };
-  const BAD_STREAK = 2;           // lost this many in a row before this match = bad form
+  const BAD_STREAK = LOSS_RUN;    // lost this many in a row before this match = bad form
   const playing = L.status === "playing";
-  const slumps = (["home", "away"] as const)
-    .map((side) => ({ n: L[`${side}_player`], k: lossStreak(L[`${side}_player`]), now: outcome(L, side) }))
-    .filter((x): x is { n: string; k: number; now: Outcome } => !!x.n && x.k >= BAD_STREAK);
+  const showCaps = playing && !stale;
+  const pill = showCaps ? topPill(L, min) : null;
+  const line = showCaps
+    ? topLine(formLines(L, all, badut.names, lm && mv?.before ? mv.before : null, lm && mv ? mv.st.map((x) => x.name) : null))
+    : null;
+  const show = (parts: Part[]) =>
+    parts.map((p, i) => (typeof p === "string" ? <span key={i}>{p}</span> : <b key={i}>{p.b}</b>));
 
   const renderSide = (
     name: string | null,
@@ -119,7 +114,7 @@ export function LiveTab({ live, liveErr, all, badut }: LiveTabProps) {
         <small>{sub}</small>
         {renderRank(name)}
         {name && (() => {
-          const prev = pastForm(name).slice(0, playing ? 4 : 5).reverse();   // oldest -> newest
+          const prev = pastFormOf(name).slice(0, playing ? 4 : 5).reverse();   // oldest -> newest
           const side = name === L.home_player ? "home" : "away";
           const nowRes = outcome(L, side);
           const k = lossStreak(name);
@@ -197,6 +192,11 @@ export function LiveTab({ live, liveErr, all, badut }: LiveTabProps) {
             Live · {clock}
           </span>
         )}
+        {pill && (
+          <p className={`lnail${pill.cls ? ` ${pill.cls}` : ""}`} data-cap={pill.key}>
+            {show(pill.parts)}
+          </p>
+        )}
 
         <div className="lrow">
           {renderSide(L.home_player, L.home_code, L.home_team, outcome(L, "home") === "W")}
@@ -211,19 +211,9 @@ export function LiveTab({ live, liveErr, all, badut }: LiveTabProps) {
           {renderSide(L.away_player, L.away_code, L.away_team, outcome(L, "away") === "W")}
         </div>
 
-        {slumps.length > 0 && (
+        {line && (
           <div className="lslump-q">
-            {slumps.map((x) =>
-              x.now === "L" ? (
-                <p key={x.n}>
-                  Nampak macam <b>{x.n}</b> sambung mandi taik ni 💩
-                </p>
-              ) : (
-                <p key={x.n}>
-                  Mampukah <b>{x.n}</b> kemas taik beliau? 💩
-                </p>
-              )
-            )}
+            <p data-cap={line.key}>{show(line.parts)}</p>
           </div>
         )}
 
