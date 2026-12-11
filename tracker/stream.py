@@ -529,3 +529,57 @@ class ScreenStreamer:
                 self._stop_flag = None
                 self._thread = None
             loop.close()
+
+
+def main() -> None:
+    """Run screen sharing standalone from the command line: `python -m tracker.stream`."""
+    import argparse
+
+    ap = argparse.ArgumentParser(description="Stream this PC's screen to the EAFC Tracker Live tab.")
+    ap.add_argument("--config", default="config.yaml", help="Path to config.yaml (default: config.yaml)")
+    ap.add_argument("--room", help="Override screen_share.room (default: main)")
+    ap.add_argument("--fps", type=int, help=f"Override fps (default: {DEFAULT_FPS})")
+    ap.add_argument("--width", type=int, help=f"Override width (default: {DEFAULT_WIDTH})")
+    ap.add_argument("--height", type=int, help=f"Override height (default: {DEFAULT_HEIGHT})")
+    ap.add_argument("--max-viewers", type=int, help=f"Override max viewers (default: {DEFAULT_MAX_VIEWERS})")
+    args = ap.parse_args()
+
+    import yaml
+
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s", datefmt="%H:%M:%S")
+    cfg_path = Path(args.config)
+    cfg = yaml.safe_load(cfg_path.read_text(encoding="utf-8")) if cfg_path.exists() else {}
+    ss = dict(cfg.get("screen_share") or {})
+    if args.room:
+        ss["room"] = args.room
+    if args.fps:
+        ss["fps"] = args.fps
+    if args.width:
+        ss["width"] = args.width
+    if args.height:
+        ss["height"] = args.height
+    if args.max_viewers:
+        ss["max_viewers"] = args.max_viewers
+    ss["enabled"] = True
+    cfg["screen_share"] = ss
+
+    streamer = ScreenStreamer(cfg)
+    if not streamer.enabled:
+        raise SystemExit("Missing supabase.url / key in config.yaml (or docs/config.js).")
+    if not streamer._check_deps():
+        raise SystemExit(1)
+
+    log.info("Starting standalone screen share (%dx%d @ %dfps, room='%s'). Press Ctrl+C to stop.",
+             streamer.width, streamer.height, streamer.fps, streamer.room)
+    streamer.start()
+    try:
+        while streamer.active:
+            time.sleep(0.5)
+    except KeyboardInterrupt:
+        log.info("Stopping...")
+        streamer.stop()
+        time.sleep(0.5)
+
+
+if __name__ == "__main__":
+    main()
