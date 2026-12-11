@@ -28,6 +28,19 @@ export function StandingsTable({
   const inLive = new Set(liveMatch ? [liveMatch.home_player, liveMatch.away_player] : []);
   const hide = compact ? "hide" : "hide-sm";
 
+  /** The live score from this player's side: "2–1 v Raf", plus W/D/L as it stands. */
+  const liveScore = (name: string) => {
+    const lm = liveMatch;
+    if (!lm) return null;
+    const home = lm.home_player === name;
+    const mine = home ? lm.home_goals : lm.away_goals;
+    const theirs = home ? lm.away_goals : lm.home_goals;
+    const opp = home ? lm.away_player : lm.home_player;
+    const res = mine > theirs ? "W" : mine < theirs ? "L" : "D";
+    const min = lm.ended_minute != null ? Math.floor(lm.ended_minute) : null;
+    return { mine, theirs, opp, res, min };
+  };
+
   return (
     <div className="card">
       <table>
@@ -78,11 +91,23 @@ export function StandingsTable({
                     <Avatar name={s.name} size="sm" isBadut={badut.names.includes(s.name)} />
                     <div>
                       <b>{s.name}</b>
-                      {isPlaying && (
-                        <span className="livepill" title="Playing now: counted as it stands">
-                          LIVE
-                        </span>
-                      )}
+                      {isPlaying && (() => {
+                        const ls = liveScore(s.name);
+                        if (!ls) return null;
+                        return (
+                          <span
+                            className={`livescore ${ls.res}`}
+                            title={`Playing now${ls.min != null ? ` (${ls.min}')` : ""}: ${ls.mine}–${ls.theirs} v ${ls.opp}, counted as it stands`}
+                          >
+                            <span className="livepill">LIVE</span>
+                            <b>
+                              {ls.mine}–{ls.theirs}
+                            </b>
+                            <span className="ls-opp">v {ls.opp}</span>
+                            {ls.min != null && <span className="ls-min">{ls.min}'</span>}
+                          </span>
+                        );
+                      })()}
                       {fav && (
                         <small title={`Most used team: ${fav.team}`}>❤️ {fav.team}</small>
                       )}

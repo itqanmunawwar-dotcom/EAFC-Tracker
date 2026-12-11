@@ -169,6 +169,15 @@
   tr.inlive td { background: rgba(239,111,108,.08); }
   .res-tools { display: flex; gap: 8px; align-items: center; }
   .res-tools select { padding: 4px 8px; font-size: 13px; }
+  /* live score on the two playing rows of the table */
+  .livescore { display: inline-flex; align-items: center; gap: 5px; margin-left: 6px; padding: 1px 8px 1px 1px;
+               border-radius: 999px; font-size: 12px; white-space: nowrap; vertical-align: middle;
+               background: rgba(128,128,128,.14); border: 1px solid var(--line); }
+  .livescore .livepill { margin: 0; }
+  .livescore b { font-size: 14px; font-variant-numeric: tabular-nums; }
+  .livescore.W b { color: var(--win); } .livescore.L b { color: var(--loss); } .livescore.D b { color: #d79a00; }
+  .livescore .ls-opp { opacity: .8; } .livescore .ls-min { opacity: .65; font-variant-numeric: tabular-nums; }
+  @media (max-width: 560px) { .livescore .ls-opp, .livescore .ls-min { display: none; } }
   .gpick { position: relative; }
   .gpick-btn { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; font: inherit; font-size: 13px;
                border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: inherit; cursor: pointer; white-space: nowrap; }
