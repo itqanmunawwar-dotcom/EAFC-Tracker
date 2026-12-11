@@ -78,9 +78,13 @@ cd fifa-tracker
 Supabase answers with the secret key (`python -m tools.check_setup` runs the same check).
 Add `-Startup` to also start the tracker with Windows: `.\setup.bat -Startup`.
 
-Then **double-click `start.bat`**. A green tray icon means it can see the game. Tray
-menu: *Today's matches*, *Undo last match*, *Open data folder*, *Quit*. The log is
-`data\tracker.log`.
+Then **double-click `start.bat`**. It asks once: **1** starts the tracker (also what
+happens if you wait 5 seconds), **2** shares this screen right now when a match is
+already on (`Ctrl+C` stops that). A green tray icon means the tracker can see the
+game. Tray menu: *Today's matches*, *Undo last match*, *Share screen*, *Open data
+folder*, *Quit*. *Share screen* sends this PC to the Live tab immediately, including
+mid-match. The log is `data\tracker.log`. `setup.bat -Startup` starts the tracker at
+login with no question (`start.bat tracker`).
 
 In FC 26: **Settings → Display → Borderless windowed** (needed for screen capture).
 

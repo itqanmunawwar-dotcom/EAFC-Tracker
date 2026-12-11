@@ -206,6 +206,24 @@ def main() -> None:
         row = store.delete_last()
         ui.notify(f"Removed: {describe(row)}" if row else "Nothing to undo")
 
+    def share_screen(_icon=None, _item=None):
+        # Works mid-game: sharing does not wait for the team menu or a readable scoreboard.
+        if streamer.active:
+            icon.notify("Already sharing this screen on the Live tab", "Screen share")
+            return
+        streamer.start()
+        if streamer.active:
+            log.info("screen share: started from the tray")
+            icon.notify("Sharing this screen on the Live tab", "Screen share")
+        else:
+            log.warning("screen share: tray start did nothing (disabled or cooling down)")
+            icon.notify("Couldn't start. Check config.yaml and data\\tracker.log.", "Screen share")
+
+    def stop_share(_icon=None, _item=None):
+        streamer.stop()
+        log.info("screen share: stopped from the tray")
+        icon.notify("Screen share stopped", "Screen share")
+
     def quit_app(_icon=None, _item=None):
         streamer.stop()
         worker.stop_event.set()
@@ -216,8 +234,11 @@ def main() -> None:
         pystray.MenuItem("Today's matches", lambda: ui.call(lambda: show_today(root, store)),
                          default=True),
         pystray.MenuItem("Undo last match", undo),
-        pystray.MenuItem("Open data folder", lambda: os.startfile(DB_PATH.parent)),
         pystray.Menu.SEPARATOR,
+        pystray.MenuItem("Share screen", share_screen),
+        pystray.MenuItem("Stop sharing", stop_share, visible=lambda _item: streamer.active),
+        pystray.Menu.SEPARATOR,
+        pystray.MenuItem("Open data folder", lambda: os.startfile(DB_PATH.parent)),
         pystray.MenuItem("Quit", quit_app),
     )
     icon.run_detached()
