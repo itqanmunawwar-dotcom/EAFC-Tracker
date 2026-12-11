@@ -1,5 +1,5 @@
-import { useState } from "react";
-import type { BadutInfo, LiveRow, Match } from "../types";
+import { useMemo, useState } from "react";
+import type { BadutInfo, LiveRow, Match, MovementInfo, Tournament } from "../types";
 import {
   FT_SHOW_S,
   STALE_S,
@@ -10,8 +10,10 @@ import {
   getMoveDelta,
   getMovement,
   outcome,
+  buildTable,
   timeLabel,
 } from "../lib/stats";
+import { tournamentView } from "../lib/tournament";
 import { Avatar } from "./Avatar";
 import { TvMode } from "./TvMode";
 import { GoalTimeline } from "./GoalTimeline";
@@ -22,10 +24,17 @@ interface LiveTabProps {
   liveErr: string;
   all: Match[];
   badut: BadutInfo;
+  tournaments: Tournament[];
 }
 
-export function LiveTab({ live, liveErr, all, badut }: LiveTabProps) {
+export function LiveTab({ live, liveErr, all, badut, tournaments }: LiveTabProps) {
   const [tvOn, setTvOn] = useState(false);
+  const running = tournaments.find((t) => !t.ended_at) || null;
+  const liveM = useMemo(() => getLiveMatch(live, all), [live, all]);
+  const view = useMemo(
+    () => (running ? tournamentView(running, all, liveM) : null),
+    [running, all, liveM]
+  );
   if (!live && liveErr) {
     return (
       <div className="error" style={{ marginTop: 18 }}>
@@ -54,17 +63,52 @@ export function LiveTab({ live, liveErr, all, badut }: LiveTabProps) {
   const min = Math.floor(L.minute || 0);
   const clock = L.went_to_pens ? "Penalties" : min > 90 ? `ET ${min}'` : `${min}'`;
 
-  const lm = getLiveMatch(L, all);
+  const lm = liveM;
   const ended = !lm && all.find((m) => m.id === L.match_id);
-  // ranks and arrows from the all-time points-per-game table
-  const mv = lm || ended ? getMovement(lm ? all : all.filter(counts), lm, "ppg") : null;
-  const hasRank = Boolean(mv && mv.before && (lm || mv.ref?.id === L.match_id));
+
+  // A match of the running league (league fixture or playoff leg): badge it, and
+  // rank from that league's table instead of the all-time one.
+  const season = (() => {
+    if (!view) return null;
+    const id = L.match_id;
+    const fx = view.fixtures.find((f) => f.match?.id === id);
+    if (fx) {
+      return { stage: `League · Round ${fx.round}`, league: true };
+    }
+    if (!view.playoffs) return null;
+    for (const x of [view.playoffs.sf1, view.playoffs.sf2, view.playoffs.final]) {
+      const n = x.live?.id === id ? x.legs.length + 1 : x.legs.findIndex((m) => m.id === id) + 1;
+      if (n > 0) return { stage: `${x.label} · ${n <= 2 ? `leg ${n}` : "decider"}`, league: false };
+    }
+    return null;
+  })();
+
+  let mv: MovementInfo | null = null;
+  if (season && view) {
+    if (season.league) {
+      // league table with the live score; arrows against the table before this match
+      const done = view.matches.filter((m) => m.id !== L.match_id);
+      mv = lm
+        ? getMovement(done, view.liveLeague || lm, "pts", 0, view.players)   // league spelling
+        : getMovement(view.matches, null, "pts", 0, view.players);
+    } else {
+      // playoffs: the final league position (the seed), no arrows
+      const st = buildTable(view.matches, "pts", 0, view.players);
+      mv = { st, before: st.map((s) => s.name), ref: null, why: "" };
+    }
+  } else if (lm || ended) {
+    // ranks and arrows from the all-time points-per-game table
+    mv = getMovement(lm ? all : all.filter(counts), lm, "ppg");
+  }
+  const hasRank = Boolean(
+    mv && mv.before && (season?.league === false || lm || mv.ref?.id === L.match_id)
+  );
 
   const renderRank = (name: string | null) => {
     if (!hasRank || !mv || !name) return null;
-    const i = mv.st.findIndex((s) => s.name === name);
+    const i = mv.st.findIndex((s) => s.name.toLowerCase() === name.toLowerCase());
     if (i < 0) return null;
-    const delta = getMoveDelta(name, i, mv);
+    const delta = getMoveDelta(mv.st[i].name, i, mv);
     return (
       <span className="lrank">
         #{i + 1}
@@ -81,7 +125,7 @@ export function LiveTab({ live, liveErr, all, badut }: LiveTabProps) {
     hasRank && mv
       ? mv.st
           .map((s, i) => ({ n: s.name, i, delta: getMoveDelta(s.name, i, mv) }))
-          .filter((o) => o.delta && ![L.home_player, L.away_player].includes(o.n))
+          .filter((o) => o.delta && ![L.home_player, L.away_player].some((p) => p?.toLowerCase() === o.n.toLowerCase()))
       : [];
 
   const pastFormOf = (name: string | null) => pastForm(all, name, L.match_id);
@@ -192,6 +236,11 @@ export function LiveTab({ live, liveErr, all, badut }: LiveTabProps) {
             Live · {clock}
           </span>
         )}
+        {season && running && (
+          <div className="lseason" title={`${running.name} league match: ranks are the ${running.name} table`}>
+            🏆 <b>{running.name}</b> · {season.stage}
+          </div>
+        )}
         {pill && (
           <p className={`lnail${pill.cls ? ` ${pill.cls}` : ""}`} data-cap={pill.key}>
             {show(pill.parts)}
@@ -219,7 +268,7 @@ export function LiveTab({ live, liveErr, all, badut }: LiveTabProps) {
 
         {others.length > 0 && (
           <div className="lothers">
-            <span>Also moves:</span>{" "}
+            <span>{season ? `Also moves in ${running?.name}:` : "Also moves:"}</span>{" "}
             {others.map((o, idx) => (
               <span key={o.n}>
                 {idx > 0 && " · "}

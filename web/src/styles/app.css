@@ -161,6 +161,9 @@
               margin-left: 6px; border-radius: 999px; background: var(--loss); color: #fff; vertical-align: 2px; }
   .lrank { display: inline-block; margin-top: 6px; font-size: 13px; font-weight: 700; padding: 2px 8px;
            border-radius: 999px; background: var(--line); font-variant-numeric: tabular-nums; }
+  .lseason { margin: 10px auto 0; width: fit-content; padding: 3px 12px; border-radius: 999px; font-size: 13px;
+             font-weight: 600; background: rgba(240,180,40,.16); color: #b7791f; border: 1px solid rgba(240,180,40,.45); }
+  .lseason b { font-weight: 800; }
   .lothers { margin: 12px 0 2px; font-size: 13px; } .lothers span { color: var(--muted); }
   .form i.flive { animation: flive 1.2s ease-in-out infinite; outline: 2px solid #ff3b2f; outline-offset: 1px; }
   @keyframes flive { 50% { opacity: .35; } }

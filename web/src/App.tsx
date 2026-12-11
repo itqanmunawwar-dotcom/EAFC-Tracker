@@ -367,7 +367,7 @@ export function App() {
         ) : (
           <>
             {tab === "live" && (
-              <LiveTab live={live} liveErr={liveErr} all={all} badut={badut} />
+              <LiveTab live={live} liveErr={liveErr} all={all} badut={badut} tournaments={tournaments} />
             )}
 
             {tab === "standings" && (
