@@ -169,6 +169,13 @@
   tr.inlive td { background: rgba(239,111,108,.08); }
   .res-tools { display: flex; gap: 8px; align-items: center; }
   .res-tools select { padding: 4px 8px; font-size: 13px; }
+  /* Live tab: a player who lost 2+ in a row before this match */
+  .lform { display: flex; width: fit-content; margin: 6px auto 0; }
+  .lform i { width: 20px; height: 20px; line-height: 20px; }
+  .lform.slump { padding: 2px 4px; border-radius: 999px; background: rgba(230,70,60,.16); }
+  .lslump-q { margin: 12px 0 2px; text-align: center; }
+  .lslump-q p { margin: 4px 0; font-size: 16px; font-style: italic; }
+  .lslump-q b { color: var(--loss); font-style: normal; }
   /* live score on the two playing rows of the table */
   .livescore { display: inline-flex; align-items: center; gap: 5px; margin-left: 6px; padding: 1px 8px 1px 1px;
                border-radius: 999px; font-size: 12px; white-space: nowrap; vertical-align: middle;

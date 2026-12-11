@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { BadutInfo, LiveRow, Match } from "../types";
+import type { BadutInfo, LiveRow, Match, Outcome } from "../types";
 import {
   FT_SHOW_S,
   STALE_S,
@@ -83,6 +83,28 @@ export function LiveTab({ live, liveErr, all, badut }: LiveTabProps) {
           .filter((o) => o.delta && ![L.home_player, L.away_player].includes(o.n))
       : [];
 
+  /** A player's results before this match, newest first (finished, counted matches only). */
+  const pastForm = (name: string | null): Outcome[] => {
+    if (!name) return [];
+    const out: Outcome[] = [];
+    for (const m of all) {
+      if (m.id === L.match_id || m.live || !counts(m)) continue;
+      const side = m.home_player === name ? "home" : m.away_player === name ? "away" : null;
+      if (side) out.push(outcome(m, side));
+    }
+    return out;
+  };
+  const lossStreak = (name: string | null) => {
+    const f = pastForm(name);
+    const i = f.findIndex((r) => r !== "L");
+    return i < 0 ? f.length : i;
+  };
+  const BAD_STREAK = 2;           // lost this many in a row before this match = bad form
+  const playing = L.status === "playing";
+  const slumps = (["home", "away"] as const)
+    .map((side) => ({ n: L[`${side}_player`], k: lossStreak(L[`${side}_player`]), now: outcome(L, side) }))
+    .filter((x): x is { n: string; k: number; now: Outcome } => !!x.n && x.k >= BAD_STREAK);
+
   const renderSide = (
     name: string | null,
     code: string | null,
@@ -96,6 +118,33 @@ export function LiveTab({ live, liveErr, all, badut }: LiveTabProps) {
         <b>{name || "not picked yet"}</b>
         <small>{sub}</small>
         {renderRank(name)}
+        {name && (() => {
+          const prev = pastForm(name).slice(0, playing ? 4 : 5).reverse();   // oldest -> newest
+          const side = name === L.home_player ? "home" : "away";
+          const nowRes = outcome(L, side);
+          const k = lossStreak(name);
+          if (!prev.length && !playing) return null;
+          return (
+            <span
+              className={`form lform${k >= BAD_STREAK ? " slump" : ""}`}
+              title={k >= BAD_STREAK ? `Lost the last ${k} before this match` : "Last results, this match last"}
+            >
+              {prev.map((r, i) => (
+                <i key={i} className={r}>
+                  {r}
+                </i>
+              ))}
+              {playing && (
+                <i
+                  className={`${nowRes} flive`}
+                  title={`This match: ${{ W: "winning", D: "level", L: "losing" }[nowRes]} as it stands, not decided yet`}
+                >
+                  {nowRes}
+                </i>
+              )}
+            </span>
+          );
+        })()}
       </div>
     );
   };
@@ -161,6 +210,22 @@ export function LiveTab({ live, liveErr, all, badut }: LiveTabProps) {
           </div>
           {renderSide(L.away_player, L.away_code, L.away_team, outcome(L, "away") === "W")}
         </div>
+
+        {slumps.length > 0 && (
+          <div className="lslump-q">
+            {slumps.map((x) =>
+              x.now === "L" ? (
+                <p key={x.n}>
+                  <b>{x.n}</b>: Nampak macam sambung mandi taik ni 💩
+                </p>
+              ) : (
+                <p key={x.n}>
+                  Mampukah <b>{x.n}</b> kemas taik beliau? 💩
+                </p>
+              )
+            )}
+          </div>
+        )}
 
         {others.length > 0 && (
           <div className="lothers">
