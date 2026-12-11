@@ -954,3 +954,20 @@
     .lchip { color: #ffe08a; background: rgba(255,201,61,.14); border-color: rgba(255,201,61,.4); }
     .lchip.shame { color: #ffb0a8; background: rgba(255,120,110,.14); border-color: rgba(255,133,123,.4); }
   }
+
+/* goal alert next to the title (a goal while you're on another tab) */
+.headgoal { display: inline-flex; align-items: center; gap: 8px; margin-left: 4px; padding: 5px 14px 5px 8px;
+            border-radius: 999px; border: 1px solid rgba(255,255,255,.3); cursor: pointer; color: #fff;
+            font: 600 14px/1.2 system-ui, sans-serif; letter-spacing: 0; white-space: nowrap; max-width: 100%;
+            background: linear-gradient(135deg, #5b5bf0 0%, #8b5cf6 55%, #c056e8 100%);
+            box-shadow: 0 4px 16px rgba(110,80,240,.45);
+            animation: hg-in .5s cubic-bezier(.2,1.6,.4,1) both, hg-glow 1.2s ease-in-out .5s 5 alternate; }
+.headgoal b { font-size: 15px; letter-spacing: .04em; color: #fff3b0; }
+.headgoal .hg-text { overflow: hidden; text-overflow: ellipsis; }
+.headgoal .hg-who { color: #fff3b0; font-weight: 800; text-decoration: underline; text-underline-offset: 3px; }
+.headgoal .hg-ball { display: inline-block; font-size: 18px; animation: hg-ball 1s ease-in-out infinite; }
+@keyframes hg-in { from { opacity: 0; transform: translateX(-24px) scale(.6); } to { opacity: 1; transform: none; } }
+@keyframes hg-glow { to { box-shadow: 0 4px 26px rgba(192,86,232,.85); } }
+@keyframes hg-ball { 0%, 100% { transform: translateY(0) rotate(0); } 50% { transform: translateY(-6px) rotate(180deg); } }
+@media (prefers-reduced-motion: reduce) { .headgoal, .headgoal .hg-ball { animation: none; } }
+@media (max-width: 560px) { .headgoal { flex-basis: 100%; margin: 6px 0 0; } }

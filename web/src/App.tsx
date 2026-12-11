@@ -90,6 +90,11 @@ export function App() {
   const prevLiveRef = useRef<LiveRow | null>(null);
   const cheeredRef = useRef("");
   const cheerTimerRef = useRef<number | null>(null);
+  // Goal alert next to the title, for a goal while you're on another tab
+  const [headGoal, setHeadGoal] = useState<
+    { key: string; home: string; away: string; hg: number; ag: number; side: string } | null
+  >(null);
+  const headGoalTimerRef = useRef<number | null>(null);
   const tabRef = useRef(tab);
   tabRef.current = tab;
 
@@ -128,7 +133,6 @@ export function App() {
       setLiveErr("");
 
       if (
-        tabRef.current === "live" &&
         before &&
         row?.status === "playing" &&
         before.match_id === row.match_id &&
@@ -141,9 +145,22 @@ export function App() {
           cheeredRef.current = key;
           const side = h && a ? "" : h ? "home" : "away";
           const who = side ? row[`${side}_player`] || team(row, side) : "";
-          setCheer({ key, who });
-          if (cheerTimerRef.current) window.clearTimeout(cheerTimerRef.current);
-          cheerTimerRef.current = window.setTimeout(() => setCheer(null), 4000);
+          if (tabRef.current === "live") {
+            setCheer({ key, who });
+            if (cheerTimerRef.current) window.clearTimeout(cheerTimerRef.current);
+            cheerTimerRef.current = window.setTimeout(() => setCheer(null), 4000);
+          } else {
+            setHeadGoal({
+              key,
+              home: row.home_player || team(row, "home"),
+              away: row.away_player || team(row, "away"),
+              hg: row.home_goals,
+              ag: row.away_goals,
+              side,
+            });
+            if (headGoalTimerRef.current) window.clearTimeout(headGoalTimerRef.current);
+            headGoalTimerRef.current = window.setTimeout(() => setHeadGoal(null), 8000);
+          }
         }
       }
 
@@ -185,7 +202,7 @@ export function App() {
       if (!document.hidden) load();
     }, REFRESH_MS);
     const liveId = window.setInterval(() => {
-      if (!document.hidden && ["live", "standings"].includes(tabRef.current)) pollLive();
+      if (!document.hidden) pollLive();          // every tab: goal alerts show by the title
     }, LIVE_POLL_MS);
     const onVis = () => {
       if (!document.hidden) load();
@@ -270,6 +287,26 @@ export function App() {
           <h1 id="title">
             {titleFirst}
             {titleRest ? <> <span>{titleRest}</span></> : null}
+            {headGoal && tab !== "live" && (
+              <button
+                key={headGoal.key}
+                type="button"
+                className="headgoal"
+                title="Open the Live tab"
+                onClick={() => {
+                  setHeadGoal(null);
+                  selectTab("live");
+                }}
+              >
+                <span className="hg-ball" aria-hidden="true">⚽</span>
+                <b>GOAL!</b>
+                <span className="hg-text">
+                  <span className={headGoal.side === "home" ? "hg-who" : ""}>{headGoal.home}</span>{" "}
+                  {headGoal.hg}–{headGoal.ag}{" "}
+                  <span className={headGoal.side === "away" ? "hg-who" : ""}>{headGoal.away}</span>
+                </span>
+              </button>
+            )}
           </h1>
           <div className="sub" id="status">
             {status}
