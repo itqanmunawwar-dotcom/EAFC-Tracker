@@ -211,23 +211,48 @@ def main() -> None:
         ui.notify(f"Removed: {describe(row)}" if row else "Nothing to undo")
 
     def share_screen(_icon=None, _item=None):
-        # The tracker is already running. Share now, even mid-game.
-        if streamer.active:
+        # Left-click / menu: always try a clean start, even mid-game or after a stuck session.
+        reason = streamer.why_disabled()
+        if reason:
+            log.warning("screen share: tray start blocked (%s)", reason)
+            icon.notify(reason, "Screen share")
+            return
+        status = streamer.start(force=True)
+        if status == "already":
             icon.notify("Already sharing this screen on the Live tab", "Screen share")
             return
-        streamer.release()
-        streamer.start()
+        # Thread starts async: wait briefly so we don't claim success on a dead start.
+        for _ in range(25):
+            if streamer.active:
+                break
+            time.sleep(0.1)
         if streamer.active:
             log.info("screen share: started from the tray")
             icon.notify("Sharing this screen on the Live tab", "Screen share")
+            try:
+                icon.update_menu()
+            except Exception:
+                pass
         else:
-            log.warning("screen share: tray start did nothing (disabled or cooling down)")
-            icon.notify("Couldn't start. Check config.yaml and data\\tracker.log.", "Screen share")
+            detail = streamer.why_disabled() or "Check data\\tracker.log."
+            log.warning("screen share: tray start failed (%s)", detail)
+            icon.notify(f"Couldn't start. {detail}", "Screen share")
 
     def stop_share(_icon=None, _item=None):
         streamer.stop(user=True)
         log.info("screen share: stopped from the tray")
         icon.notify("Screen share stopped", "Screen share")
+        try:
+            icon.update_menu()
+        except Exception:
+            pass
+
+    def toggle_share(_icon=None, _item=None):
+        # Windows left-click runs the default item — share on / off without opening the menu.
+        if streamer.active:
+            stop_share()
+        else:
+            share_screen()
 
     def quit_app(_icon=None, _item=None):
         streamer.stop()
@@ -235,13 +260,19 @@ def main() -> None:
         icon.stop()
         ui.call(root.quit)
 
+    if streamer.enabled:
+        log.info("screen share ready (room='%s')", streamer.room)
+    else:
+        log.warning("screen share off: %s", streamer.why_disabled() or "disabled in config")
+
     icon.menu = pystray.Menu(
-        pystray.MenuItem("Today's matches", lambda: ui.call(lambda: show_today(root, store)),
-                         default=True),
+        pystray.MenuItem(
+            lambda _item: "Stop sharing" if streamer.active else "Share screen",
+            toggle_share,
+            default=True,
+        ),
+        pystray.MenuItem("Today's matches", lambda: ui.call(lambda: show_today(root, store))),
         pystray.MenuItem("Undo last match", undo),
-        pystray.Menu.SEPARATOR,
-        pystray.MenuItem("Share screen", share_screen),
-        pystray.MenuItem("Stop sharing", stop_share, visible=lambda _item: streamer.active),
         pystray.Menu.SEPARATOR,
         pystray.MenuItem("Open data folder", lambda: os.startfile(DB_PATH.parent)),
         pystray.MenuItem("Quit", quit_app),

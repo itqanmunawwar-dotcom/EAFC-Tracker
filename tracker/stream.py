@@ -218,9 +218,11 @@ class _RealtimeSession:
         self.width = width
         self.height = height
         self.max_viewers = max(1, max_viewers)
+        self.key = key
         self.peer_id = new_peer_id()
         self.started_at = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
         self._ref = 0
+        self._join_ref: str | None = None
         self._ws: Any = None
         self._pcs: dict[str, Any] = {}
         self._pending_ice: dict[str, list[dict[str, Any]]] = {}
@@ -234,8 +236,16 @@ class _RealtimeSession:
     async def _send_phx(self, topic: str, event: str, payload: dict[str, Any]) -> None:
         if self._ws is None:
             return
-        msg = json.dumps({"topic": topic, "event": event, "payload": payload, "ref": self._next_ref()})
-        await self._ws.send(msg)
+        # Supabase Realtime drops channel pushes without join_ref after phx_join.
+        msg: dict[str, Any] = {
+            "topic": topic,
+            "event": event,
+            "payload": payload,
+            "ref": self._next_ref(),
+        }
+        if self._join_ref is not None and topic == self.topic:
+            msg["join_ref"] = self._join_ref
+        await self._ws.send(json.dumps(msg))
 
     async def _send_signal(self, payload: dict[str, Any]) -> None:
         await self._send_phx(
@@ -349,6 +359,7 @@ class _RealtimeSession:
         async with websockets.connect(self.ws_url, ping_interval=None) as ws:
             self._ws = ws
             join_ref = self._next_ref()
+            self._join_ref = join_ref
             await ws.send(
                 json.dumps(
                     {
@@ -358,9 +369,11 @@ class _RealtimeSession:
                             "config": {
                                 "broadcast": {"ack": False, "self": False},
                                 "presence": {"key": self.peer_id, "enabled": True},
-                            }
+                            },
+                            "access_token": self.key,
                         },
                         "ref": join_ref,
+                        "join_ref": join_ref,
                     }
                 )
             )
@@ -452,7 +465,9 @@ class ScreenStreamer:
         ss = cfg.get("screen_share") or {}
         self.url: str = (sb.get("url") or "").strip()
         self.key: str = resolve_realtime_key(cfg)
-        self.enabled: bool = bool(ss.get("enabled", True)) and bool(self.url and self.key)
+        # Realtime rejects sb_secret_* ; only a publishable/anon key can share.
+        key_ok = bool(self.key) and not self.key.startswith("sb_secret_")
+        self.enabled: bool = bool(ss.get("enabled", True)) and bool(self.url) and key_ok
         self.room: str = str(ss.get("room") or DEFAULT_ROOM).strip() or DEFAULT_ROOM
         self.fps: int = int(ss.get("fps") or DEFAULT_FPS)
         self.width: int = int(ss.get("width") or DEFAULT_WIDTH)
@@ -488,20 +503,46 @@ class ScreenStreamer:
             self._deps_ok = False
         return self._deps_ok
 
-    def start(self) -> None:
-        """Start sharing unless the user turned it off from the tray."""
-        if not self.enabled or not self._check_deps():
-            return
+    def why_disabled(self) -> str:
+        """Human reason sharing cannot start, or empty when it can."""
+        if not self.url:
+            return "Missing supabase.url in config.yaml."
+        if not self.key:
+            return "Missing a publishable Realtime key (docs/config.js or screen_share.key)."
+        if self.key.startswith("sb_secret_"):
+            return "Realtime rejects the secret key. Add the publishable key to docs/config.js."
+        if not self._check_deps():
+            return "Missing Python packages. Run setup.bat."
+        if not self.enabled:
+            return "Screen share is turned off in config.yaml."
+        return ""
+
+    def start(self, *, force: bool = False) -> str:
+        """Start sharing. Returns started / already / disabled / cooling_down / user_stopped.
+
+        force=True is for the tray button: clear a prior stop, skip the cooldown, and
+        restart a stuck session so a click always tries again.
+        """
+        reason = self.why_disabled()
+        if reason:
+            log.warning("screen share: not starting (%s)", reason)
+            return "disabled"
+        if force:
+            self._stop_and_wait()
+            with self._lock:
+                self._user_stopped = False
+                self._retry_after = 0.0
         with self._lock:
-            if self._user_stopped:
-                return
+            if self._user_stopped and not force:
+                return "user_stopped"
             if self._thread is not None and self._thread.is_alive():
-                return
-            if time.monotonic() < self._retry_after:
-                return
+                return "already"
+            if not force and time.monotonic() < self._retry_after:
+                return "cooling_down"
             t = threading.Thread(target=self._run_thread, daemon=True, name="screen-share")
             self._thread = t
             t.start()
+        return "started"
 
     def release(self) -> None:
         """Allow sharing again after a tray stop, or when a new game session begins."""
@@ -517,6 +558,15 @@ class ScreenStreamer:
             self._retry_after = 0.0
         if loop is not None and flag is not None:
             loop.call_soon_threadsafe(flag.set)
+
+    def _stop_and_wait(self, timeout: float = 2.0) -> None:
+        """Stop an existing session and wait briefly so a forced restart can begin cleanly."""
+        with self._lock:
+            thread = self._thread
+        if thread is None or not thread.is_alive():
+            return
+        self.stop(user=False)
+        thread.join(timeout=timeout)
 
     def _run_thread(self) -> None:
         loop = asyncio.new_event_loop()
