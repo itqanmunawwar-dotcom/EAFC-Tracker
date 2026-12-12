@@ -31,7 +31,6 @@ from .capture import Grabber
 from .engine import AskRequest, Engine, Slot, player_names
 from .popup import BG, FG, MUTED, FONT, TkUI
 from .store import DB_PATH, Store, describe, session_date
-from .stream import ScreenStreamer
 from .watcher import game_running, lower_own_priority
 
 log = logging.getLogger("tracker")
@@ -62,13 +61,12 @@ def tray_image(active: bool) -> Image.Image:
 class Worker(threading.Thread):
     def __init__(self, cfg: dict, store: Store, ui: TkUI, always: bool, perf: bool,
                  on_state: callable, debug: bool = False, roster: Roster | None = None,
-                 live=None, streamer: ScreenStreamer | None = None):
+                 live=None):
         super().__init__(daemon=True, name="poller")
         self.cfg, self.store, self.ui = cfg, store, ui
         self.always, self.perf, self.on_state, self.debug = always, perf, on_state, debug
         self.roster = roster
         self.live = live
-        self.streamer = streamer
         self.stop_event = threading.Event()
 
     def run(self) -> None:
@@ -80,7 +78,7 @@ class Worker(threading.Thread):
         screen = Grabber()
         engine = Engine(self.cfg, self.store, self.ui, screen,
                         debug_dir=DB_PATH.parent / "debug" if self.debug else None,
-                        roster=self.roster, live=self.live, streamer=self.streamer)
+                        roster=self.roster, live=self.live)
         proc = psutil.Process()
         proc.cpu_percent(None)
         next_perf = time.time() + 60
@@ -98,10 +96,6 @@ class Worker(threading.Thread):
                     self.on_state(running)
                     if not running:
                         engine.game_closed(now)
-                    elif self.streamer is not None:
-                        # Game is on, including a match already in progress: share now,
-                        # don't wait for the scoreboard to be read.
-                        self.streamer.start()
                 delay = engine.tick(now) if running else NO_GAME_POLL_S
                 capture_down = False
             except mss.exception.ScreenShotError:
@@ -202,75 +196,19 @@ def main() -> None:
 
     roster = Roster(cfg)
     live_state = Live()
-    streamer = ScreenStreamer(cfg)
     worker = Worker(cfg, store, ui, args.always, args.perf, on_state, debug=args.debug,
-                    roster=roster, live=live_state, streamer=streamer)
+                    roster=roster, live=live_state)
 
     def undo(_icon=None, _item=None):
         row = store.delete_last()
         ui.notify(f"Removed: {describe(row)}" if row else "Nothing to undo")
 
-    def share_screen(_icon=None, _item=None):
-        # Left-click / menu: always try a clean start, even mid-game or after a stuck session.
-        reason = streamer.why_disabled()
-        if reason:
-            log.warning("screen share: tray start blocked (%s)", reason)
-            icon.notify(reason, "Screen share")
-            return
-        status = streamer.start(force=True)
-        if status == "already":
-            icon.notify("Already sharing this screen on the Live tab", "Screen share")
-            return
-        # Thread starts async: wait briefly so we don't claim success on a dead start.
-        for _ in range(25):
-            if streamer.active:
-                break
-            time.sleep(0.1)
-        if streamer.active:
-            log.info("screen share: started from the tray")
-            icon.notify("Sharing this screen on the Live tab", "Screen share")
-            try:
-                icon.update_menu()
-            except Exception:
-                pass
-        else:
-            detail = streamer.why_disabled() or "Check data\\tracker.log."
-            log.warning("screen share: tray start failed (%s)", detail)
-            icon.notify(f"Couldn't start. {detail}", "Screen share")
-
-    def stop_share(_icon=None, _item=None):
-        streamer.stop(user=True)
-        log.info("screen share: stopped from the tray")
-        icon.notify("Screen share stopped", "Screen share")
-        try:
-            icon.update_menu()
-        except Exception:
-            pass
-
-    def toggle_share(_icon=None, _item=None):
-        # Windows left-click runs the default item — share on / off without opening the menu.
-        if streamer.active:
-            stop_share()
-        else:
-            share_screen()
-
     def quit_app(_icon=None, _item=None):
-        streamer.stop()
         worker.stop_event.set()
         icon.stop()
         ui.call(root.quit)
 
-    if streamer.enabled:
-        log.info("screen share ready (room='%s')", streamer.room)
-    else:
-        log.warning("screen share off: %s", streamer.why_disabled() or "disabled in config")
-
     icon.menu = pystray.Menu(
-        pystray.MenuItem(
-            lambda _item: "Stop sharing" if streamer.active else "Share screen",
-            toggle_share,
-            default=True,
-        ),
         pystray.MenuItem("Today's matches", lambda: ui.call(lambda: show_today(root, store))),
         pystray.MenuItem("Undo last match", undo),
         pystray.Menu.SEPARATOR,
@@ -288,7 +226,6 @@ def main() -> None:
     try:
         root.mainloop()
     finally:
-        streamer.stop()
         worker.stop_event.set()
         icon.stop()
 

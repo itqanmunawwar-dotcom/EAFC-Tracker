@@ -13,12 +13,10 @@ import {
   buildTable,
   timeLabel,
 } from "../lib/stats";
-import type { RoomConfig } from "../lib/signaling";
 import { tournamentView } from "../lib/tournament";
 import { Avatar } from "./Avatar";
 import { TvMode } from "./TvMode";
 import { GoalTimeline } from "./GoalTimeline";
-import { ScreenSharePanel } from "./ScreenSharePanel";
 import { LOSS_RUN, formLines, pastForm, topLine, topPill, type Part } from "../lib/livecopy";
 
 interface LiveTabProps {
@@ -26,20 +24,10 @@ interface LiveTabProps {
   liveErr: string;
   all: Match[];
   badut: BadutInfo;
-  share: RoomConfig;
   tournaments: Tournament[];
 }
 
-export function LiveTab({ share, ...rest }: LiveTabProps) {
-  return (
-    <>
-      <ScreenSharePanel config={share} />
-      <LiveMatch {...rest} />
-    </>
-  );
-}
-
-function LiveMatch({ live, liveErr, all, badut, tournaments }: Omit<LiveTabProps, "share">) {
+export function LiveTab({ live, liveErr, all, badut, tournaments }: LiveTabProps) {
   const [tvOn, setTvOn] = useState(false);
   const running = tournaments.find((t) => !t.ended_at) || null;
   const liveM = useMemo(() => getLiveMatch(live, all), [live, all]);
