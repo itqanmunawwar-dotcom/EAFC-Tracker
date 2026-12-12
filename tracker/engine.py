@@ -336,3 +336,4 @@ class Engine:
         self._publish(now)
         if self.streamer is not None:
             self.streamer.stop()
+            self.streamer.release()

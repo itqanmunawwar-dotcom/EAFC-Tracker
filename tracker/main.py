@@ -98,6 +98,10 @@ class Worker(threading.Thread):
                     self.on_state(running)
                     if not running:
                         engine.game_closed(now)
+                    elif self.streamer is not None:
+                        # Game is on, including a match already in progress: share now,
+                        # don't wait for the scoreboard to be read.
+                        self.streamer.start()
                 delay = engine.tick(now) if running else NO_GAME_POLL_S
                 capture_down = False
             except mss.exception.ScreenShotError:
@@ -207,10 +211,11 @@ def main() -> None:
         ui.notify(f"Removed: {describe(row)}" if row else "Nothing to undo")
 
     def share_screen(_icon=None, _item=None):
-        # Works mid-game: sharing does not wait for the team menu or a readable scoreboard.
+        # The tracker is already running. Share now, even mid-game.
         if streamer.active:
             icon.notify("Already sharing this screen on the Live tab", "Screen share")
             return
+        streamer.release()
         streamer.start()
         if streamer.active:
             log.info("screen share: started from the tray")
@@ -220,7 +225,7 @@ def main() -> None:
             icon.notify("Couldn't start. Check config.yaml and data\\tracker.log.", "Screen share")
 
     def stop_share(_icon=None, _item=None):
-        streamer.stop()
+        streamer.stop(user=True)
         log.info("screen share: stopped from the tray")
         icon.notify("Screen share stopped", "Screen share")
 

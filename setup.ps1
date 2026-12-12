@@ -59,7 +59,6 @@ if ($Startup) {
     $lnk = Join-Path ([Environment]::GetFolderPath("Startup")) "FIFA tracker.lnk"
     $sh = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk)
     $sh.TargetPath = Join-Path $PSScriptRoot "start.bat"
-    $sh.Arguments = "tracker"
     $sh.WorkingDirectory = $PSScriptRoot
     $sh.WindowStyle = 7
     $sh.Save()

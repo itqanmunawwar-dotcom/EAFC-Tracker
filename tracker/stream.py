@@ -465,6 +465,7 @@ class ScreenStreamer:
         self._loop: asyncio.AbstractEventLoop | None = None
         self._stop_flag: asyncio.Event | None = None
         self._retry_after: float = 0.0
+        self._user_stopped = False
         self._deps_checked = False
         self._deps_ok = False
 
@@ -488,9 +489,12 @@ class ScreenStreamer:
         return self._deps_ok
 
     def start(self) -> None:
+        """Start sharing unless the user turned it off from the tray."""
         if not self.enabled or not self._check_deps():
             return
         with self._lock:
+            if self._user_stopped:
+                return
             if self._thread is not None and self._thread.is_alive():
                 return
             if time.monotonic() < self._retry_after:
@@ -499,8 +503,15 @@ class ScreenStreamer:
             self._thread = t
             t.start()
 
-    def stop(self) -> None:
+    def release(self) -> None:
+        """Allow sharing again after a tray stop, or when a new game session begins."""
         with self._lock:
+            self._user_stopped = False
+
+    def stop(self, *, user: bool = False) -> None:
+        with self._lock:
+            if user:
+                self._user_stopped = True
             loop = self._loop
             flag = self._stop_flag
             self._retry_after = 0.0
