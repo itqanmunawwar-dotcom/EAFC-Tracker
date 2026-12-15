@@ -21,18 +21,3 @@ min_minute_to_count: 10
 supabase:
   url: https://<your-project>.supabase.co
   key: <secret key>
-
-# Optional: automatic WebRTC screen share to the Live tab when "Select Teams" appears.
-# Defaults are tuned for low CPU usage while gaming (480p @ 10 fps, max 3 viewers).
-# screen_share:
-#   enabled: true
-#   room: main
-#   fps: 10
-#   width: 854
-#   height: 480
-#   max_viewers: 3
-#   ice_servers:
-#     - urls: stun:stun.l.google.com:19302
-#     - urls: turn:turn.example.com:3478
-#       username: user
-#       credential: pass

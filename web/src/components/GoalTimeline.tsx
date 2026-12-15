@@ -29,7 +29,7 @@ export function GoalTimeline(props: GoalTimelineProps) {
   let leadH = 0;
   let leadA = 0;
 
-  const rows: { key: number; pre?: string; side?: "home" | "away" | null; who?: string; m?: number; h?: number; a?: number }[] = [];
+  const rows: { key: number; pre?: string; side?: "home" | "away" | null; who?: string; by?: string; m?: number; h?: number; a?: number }[] = [];
   const marks: { key: number; side: "home" | "away"; left: string; title: string }[] = [];
 
   goals.forEach((g, idx) => {
@@ -41,14 +41,16 @@ export function GoalTimeline(props: GoalTimelineProps) {
     } else {
       const side = g.h > ph ? "home" : g.a > pa ? "away" : null;
       const diff = g.h - ph + (g.a - pa);
-      const who = side ? `⚽ ${name(side)}${diff > 1 ? ` ×${diff}` : ""}` : "";
-      rows.push({ key: idx, side, who, m: g.m, h: g.h, a: g.a });
+      const scorer = g.scorer ? `${g.scorer}${g.pen ? " (P)" : ""}` : "";
+      // Scorer's name when known, else whose goal it was; the player's name goes underneath.
+      const who = side ? `⚽ ${scorer || name(side)}${diff > 1 ? ` ×${diff}` : ""}` : "";
+      rows.push({ key: idx, side, who, by: side && scorer ? name(side) : "", m: g.m, h: g.h, a: g.a });
       if (side) {
         marks.push({
           key: idx,
           side,
           left: `${pct(g.m)}%`,
-          title: `${g.m}' ${name(side)} · ${g.h}–${g.a}`,
+          title: `${g.m}' ${scorer ? `${scorer} (${name(side)})` : name(side)} · ${g.h}–${g.a}`,
         });
       }
     }
@@ -109,14 +111,20 @@ export function GoalTimeline(props: GoalTimelineProps) {
             </li>
           ) : (
             <li key={r.key}>
-              <span className="h">{r.side === "home" ? r.who : ""}</span>
+              <span className="h">
+                {r.side === "home" ? r.who : ""}
+                {r.side === "home" && r.by ? <small className="by">{r.by}</small> : null}
+              </span>
               <span className="mid">
                 <small>{r.m}&apos;</small>
                 <b>
                   {r.h} – {r.a}
                 </b>
               </span>
-              <span className="a">{r.side === "away" ? r.who : ""}</span>
+              <span className="a">
+                {r.side === "away" ? r.who : ""}
+                {r.side === "away" && r.by ? <small className="by">{r.by}</small> : null}
+              </span>
             </li>
           )
         )}

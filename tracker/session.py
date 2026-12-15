@@ -60,6 +60,19 @@ class Session:
         self._matches: dict[str, Match] = {}
         self.start_kind = "none"                   # last kickoff: first / rematch / restart / none
 
+    def reset_menus(self) -> None:
+        """The game closed: forget the Match Preview that was up. Without this, a preview
+        of the same two teams after a restart looks like "the same preview still up"
+        and the popup never opens."""
+        self.pair = None
+        self.awaiting = None
+        self._candidate = None
+        self._streak = 0
+        self._in_preview = False
+        self._asked = None
+        self._played_since_ask = False
+        self.answers = {}
+
     # -- menus -----------------------------------------------------------
     def on_menu(self, mt: menus.MenuTeams) -> Pair | None:
         """Returns the pair to ask about now (Match Preview only), or None."""

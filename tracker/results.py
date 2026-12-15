@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from typing import Callable
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw, ImageFont
 
 from . import ocr
 from .layouts import GAP, TEXT_H, _components, _DIGIT_FIX, _respace
@@ -63,6 +63,39 @@ def read_score(img: Image.Image) -> tuple[int, int] | None:
     return digit_pair(left, right, a.shape)
 
 
+_CTX_FONT = None
+
+
+def _ctx_font():
+    global _CTX_FONT
+    if _CTX_FONT is None:
+        for name in ("arialbd.ttf", "segoeuib.ttf", "arial.ttf", "DejaVuSans-Bold.ttf"):
+            try:
+                _CTX_FONT = ImageFont.truetype(name, TEXT_H)
+                break
+            except OSError:
+                continue
+        else:
+            _CTX_FONT = ImageFont.load_default()
+    return _CTX_FONT
+
+
+def _with_context(line: Image.Image) -> Image.Image:
+    """Windows OCR returns nothing for a line of lone digits ("1 4"), but reads them
+    fine next to words: "HOM 1 4 AWY". Add those words around the digits."""
+    font = _ctx_font()
+    def word(txt):
+        im = Image.new("L", (int(font.getlength(txt)) + GAP, line.height), 255)
+        ImageDraw.Draw(im).text((GAP // 2, line.height // 2 - TEXT_H // 2 - 6), txt, font=font, fill=0)
+        return im
+    a, b = word("HOM"), word("AWY")
+    out = Image.new("L", (a.width + line.width + b.width, line.height), 255)
+    out.paste(a, (0, 0))
+    out.paste(line, (a.width, 0))
+    out.paste(b, (a.width + line.width, 0))
+    return out
+
+
 def digit_pair(left: list, right: list, shape: tuple[int, int]) -> tuple[int, int] | None:
     """OCR two numbers from their digit blobs (1-2 per side) as a clean line.
     Also used for the goal banner's score."""
@@ -82,8 +115,10 @@ def digit_pair(left: list, right: list, shape: tuple[int, int]) -> tuple[int, in
     # side is known from the blobs, so split by the counts.
     n_left, n_right = len(left), len(right)
     m = None
-    for scale in (3, 4, 2):
-        text = "".join(ocr.read_text(line, scale=scale).split())
+    framed = _with_context(line)
+    for scale, img in ((1, framed), (2, framed), (3, line), (4, line), (2, line)):
+        words = [w for w in ocr.read_text(img, scale=scale).split() if w.upper() not in ("HOM", "AWY")]
+        text = "".join(words)
         if re.fullmatch(r"[0-9OoDQIlL|SZsBG]+", text or "-") and len(text) == n_left + n_right:
             m = (text[:n_left], text[n_left:])
             break

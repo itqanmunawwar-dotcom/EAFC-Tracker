@@ -114,9 +114,9 @@ class Popup:
 
         bottom = tk.Frame(frame, bg=BG, pady=10)
         bottom.pack(fill="x")
-        _button(bottom, "Save", ACCENT, BG, (FONT, 14, "bold"), lambda: self.close(True),
+        _button(bottom, "Save", ACCENT, BG, (FONT, 14, "bold"), lambda: self.close(True, why="Save clicked"),
                 padx=26, pady=8).pack(side="right")
-        _button(bottom, "Skip", CARD, MUTED, (FONT, 12), lambda: self.close(False),
+        _button(bottom, "Skip", CARD, MUTED, (FONT, 12), lambda: self.close(False, why="Skip clicked"),
                 padx=16, pady=8).pack(side="right", padx=8)
         self.timer = tk.Label(bottom, bg=BG, fg=MUTED, font=(FONT, 11))
         self.timer.pack(side="left")
@@ -124,6 +124,8 @@ class Popup:
         w.update_idletasks()
         self._place()
         _no_activate(w)
+        log.info("popup shown: %s at x=%d y=%d (%dx%d)", " / ".join(s.label for s in req.slots),
+                 w.winfo_x(), w.winfo_y(), w.winfo_width(), w.winfo_height())
         self.tick()
 
     def _place(self) -> None:
@@ -151,16 +153,17 @@ class Popup:
         if self.win is None:
             return
         if self.remaining <= 0:
-            self.close(self.req.timeout_saves)     # Match Preview: same as Skip (not counted)
+            self.close(self.req.timeout_saves, why="timed out")     # Match Preview: same as Skip (not counted)
             return
         self.timer.configure(text=f"Keeps these in {self.remaining}s" if self.req.timeout_saves
                              else f"Closes in {self.remaining}s · not counted if unanswered")
         self.remaining -= 1
         self.win.after(1000, self.tick)
 
-    def close(self, save: bool, notify: bool = True) -> None:
+    def close(self, save: bool, notify: bool = True, why: str = "replaced by a newer popup") -> None:
         if self.win is None:
             return
+        log.info("popup closed after %ds: %s", AUTO_CLOSE_S - self.remaining, why)
         answers = {k: d.value for k, d in self.dropdowns.items() if d.value} if save else {}
         self.win.destroy()
         self.win = None

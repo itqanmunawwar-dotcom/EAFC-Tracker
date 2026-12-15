@@ -3,6 +3,9 @@ export interface GoalEvent {
   h: number;
   a: number;
   pre?: boolean;
+  scorer?: string;   // who scored, read off the screen ("Salah")
+  no?: number;       // shirt number, when it came from the player bar
+  pen?: boolean;     // a penalty goal
 }
 
 export interface Match {
@@ -141,10 +144,6 @@ export interface FifaConfig {
   url?: string;
   key?: string;
   title?: string;
-  /** Screen-share room name. Defaults to "main". */
-  screenShareRoom?: string;
-  /** WebRTC ICE servers. Defaults to a public STUN server; add a TURN server here for strict networks. */
-  iceServers?: RTCIceServer[];
 }
 
 declare global {
